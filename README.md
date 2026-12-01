@@ -1,6 +1,6 @@
 # Gallop Type — 3D Sprint
 
-A typing-powered 3D horse race with animated horses and jockeys, a long racecourse, a mouse/touch orbit camera, live multiplayer, CPU rivals, looping arcade BGM, and keystroke sound effects.
+A typing-powered 3D horse race with animated horses and jockeys, a long racecourse, a mouse/touch orbit camera, shared multiplayer on Vercel and Supabase, CPU rivals, looping arcade BGM, and keystroke sound effects.
 
 ## Run
 
@@ -15,9 +15,9 @@ Open http://localhost:3000. `PORT=3001 npm start` uses another port. The browser
 
 ## Supabase setup
 
-Copy `.env.example` to `.env` and enter your project's `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Use the server secret key from Supabase API Keys; it stays on the Node server. Run the complete `supabase/schema.sql` in Supabase → SQL Editor → New query. Restart `npm start` after changing `.env`. `.env` is excluded from Git; `.env.example` contains placeholders only.
+Copy `.env.example` to `.env` and enter your project's `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Use the server secret key from Supabase API Keys; it stays on the Node server. Run the complete `supabase/schema.sql`, then `supabase/migrations/002_serverless_live.sql` in Supabase → SQL Editor → New query. Restart `npm start` after changing `.env`. `.env` is excluded from Git; `.env.example` contains placeholders only.
 
-For public HTTPS hosting set `COOKIE_SECURE=1`. Configure the same environment variables on the Node host. Supabase stores accounts, sessions, friendships and requests; the Node server still coordinates live races and invitations.
+For public HTTPS hosting set `COOKIE_SECURE=1`. Configure the same environment variables on the Node host. Supabase stores accounts, sessions, friendships, requests and shared live game state. Vercel handles short authenticated API requests; no persistent game process or additional realtime service is needed.
 
 ## Login screen
 
@@ -47,9 +47,9 @@ Open the Friends button in the header. Enter your friend’s registered game use
 
 To race together, select a difficulty and field size, then click Invite next to an online friend. The friend clicks Join. The host starts the race from the party card or the RACE TOGETHER button. All party members receive the same countdown, course, opponents, and results; unused slots are filled with CPUs. Only the host changes race settings or starts a party race. A race waits for joined players to finish loading the 3D game. Invitations expire after 60 seconds. Leaving transfers hosting to the next player; disconnecting updates presence automatically.
 
-Both players must connect to the **same running server**. On one computer, use separate browser profiles or a private window to log into different accounts; regular tabs share the same login cookie. On the same Wi-Fi, friends should open `http://<server-computer-LAN-IP>:3000` rather than their own localhost. Internet friends need a publicly hosted server; this project has not been deployed publicly.
+Both players use the same game URL. On one computer, use separate browser profiles or a private window to log into different accounts; regular tabs share the same login cookie. On the same Wi-Fi, friends can also open `http://<server-computer-LAN-IP>:3000` while the local server is running.
 
-Friend relationships and pending requests persist in Supabase across server restarts. Accounts and sessions also persist there. Parties, presence, invitations and races are live state and end when the Node server restarts. The old `data/social.json` is not used by the production server.
+Accounts, friend requests, parties, invitations and race inputs are shared through the existing Supabase database. Requests can reach different Vercel instances and continue the same game. Online presence uses heartbeats; normally closing a tab disconnects immediately, while an abrupt disconnect expires within 45 seconds. Live race records are cleaned after one day. The old `data/social.json` is not used by the production server.
 
 ## Camera and audio
 
@@ -59,21 +59,22 @@ The single music-note button toggles both background music and sound effects. Au
 
 The mobile layout adapts to narrow screens and reserves room for the typing slot when a software keyboard opens. WebGL and a modern browser are required for the 3D scene. The pixel fonts come from Google Fonts when online, with system fallbacks offline.
 
-## Multiplayer
+## Multiplayer and Vercel deployment
 
-For a local test, sign in to two accounts using separate browser profiles/private windows, add each other as friends, accept the request, and invite the other player. For two devices on the same Wi-Fi, open `http://<server-computer-LAN-IP>:3000`. The server binds to all interfaces by default; `HOST=127.0.0.1 npm start` restricts it to this computer.
+Only the existing Vercel and Supabase services are used. No additional account, SDK, socket provider, or paid host is required by the code. The browser sends short authenticated sync requests, not a long-lived SSE connection. Lobby updates use approximately one request a second; during a race, snapshots refresh after each response plus 120ms. The renderer interpolates between snapshots. This approach uses Vercel requests and Supabase database traffic; existing plan quotas still apply.
 
-Internet multiplayer requires deploying this Node server on a host that supports persistent HTTP/SSE connections. All players must use the same running Node server for live races and presence. A shared Supabase database alone does not synchronize live races between separate Node processes. This local project has not been deployed publicly.
+The Supabase `game_live_state` table contains a shared lobby and independent race documents. Version-checked database writes prevent concurrent instances from losing each other's changes. Race creation and removing its party are atomic. Typing is batched with sequence numbers; retries do not duplicate letters. The server replays the same deterministic 25ms simulation from stored inputs, so server restarts and different workers produce consistent positions and results. CPU movement and the 10-second finish do not depend on a background timer. This is intended for a small game; a heavily populated global lobby would need partitioning.
 
-## Deploy the current server
+To update an existing project:
 
-This game's active clients, parties and races live in one Node process. Deploy the whole app as a single Node web service so SSE and subsequent typing/friend requests reach that same process. The current implementation is not designed for independent serverless function instances or horizontal scaling. Supabase persists accounts and friendships but does not replace the live game server.
+1. Run `supabase/migrations/002_serverless_live.sql` once in the existing Supabase SQL Editor. It preserves accounts/friendships and adds the shared state table plus server-only database functions.
+2. Push the current source, including `api/game.js`, `vercel.json`, and `scripts/build.mjs`, to the connected GitHub repo.
+3. Keep `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `COOKIE_SECURE=1` in Vercel's Production environment variables. Never prefix the server key with `NEXT_PUBLIC_` or copy it into `public/`.
+4. Use Vercel's Other framework preset and let `vercel.json` supply the build command and output directory. Redeploy, then refresh the game in both players' browsers.
 
-A `render.yaml` Blueprint is included. Push the current source to the repository, then in Render select New → Blueprint, connect this repository, and enter `SUPABASE_URL` and `SUPABASE_SECRET_KEY` privately when prompted. The configuration uses `npm ci`, `npm start`, a free Node service, and secure HTTPS cookies. For manual New → Web Service setup, use those same commands and set `COOKIE_SECURE=1`. The game is served from the resulting Render URL; all friends should use that URL.
+`vercel.json` builds only public files into `dist/` and routes `/api/*` to the stateless Node handler. `npm start` uses the same handler for local development. The migration must be applied before the new client connects. Login remains username/password with no email or complexity rules.
 
-Render's free service sleeps after 15 minutes without traffic and can take about a minute to wake. Server restarts clear live parties and races; saved Supabase accounts and friend requests remain. An always-running instance can be selected separately if needed.
-
-The Vercel deployment must not be assumed current merely because local files changed. Verify that `/api/auth/session` returns a JSON 401 when logged out, not a 404. The browser Friends panel now shows an error and retry action if the server never supplies a friends list.
+For a local test, sign in to two accounts using separate browser profiles/private windows, add each other as friends, accept the request and invite the other player. `npm test` includes two independent Node processes that alternate every request against a shared test database, covering the failure that previously appeared as “Reconnect to the game.”
 
 ## Assets and development
 

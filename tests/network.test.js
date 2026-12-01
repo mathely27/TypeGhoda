@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {GameConnection} from '../public/network.js';
+const social={user:{name:'QA'},friends:[],incoming:[],outgoing:[],invites:[],party:null};
+const response=data=>({ok:true,status:200,json:async()=>({receivedAt:Date.now(),serverNow:Date.now(),...data})});
+function environment(t,fetcher){const oldFetch=globalThis.fetch,oldWindow=globalThis.window;globalThis.window=new EventTarget();globalThis.fetch=fetcher;return ()=>{globalThis.fetch=oldFetch;globalThis.window=oldWindow;};}
+async function connected(t,fetcher){const restore=environment(t,fetcher);const game=new GameConnection();t.after(()=>{game.close();restore();});await new Promise(resolve=>game.addEventListener('hello',resolve,{once:true}));return game;}
+test('a lost typing response retries identical sequence numbers without dropping new letters',async t=>{
+  const batches=[];let fail=true;
+  const game=await connected(t,async(url,options)=>{const body=JSON.parse(options.body);if(url.endsWith('/key')){batches.push(body.events);if(fail){fail=false;throw new Error('Lost response');}return response({ack:body.events.at(-1).seq});}return response({social});});
+  game.room='race-1';game.key('r');game.key('i');await assert.rejects(game.flush());game.key('d');await game.flush();assert.deepEqual(batches.map(b=>b.map(e=>e.seq)),[[1,2],[1,2,3]]);assert.equal(game.pending.length,0);
+});
+test('a delayed old lobby response cannot restart the previous race',async t=>{
+  const game=await connected(t,async()=>response({social}));const seen=[];game.pollRace=()=>{};game.addEventListener('race',e=>seen.push(JSON.parse(e.data).room));
+  game.ingest({race:{room:'first',start:100}});game.ingest({race:{room:'second',start:200}});game.ingest({race:{room:'first',start:100}});assert.deepEqual(seen,['first','second']);assert.equal(game.room,'second');
+});

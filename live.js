@@ -1,0 +1,102 @@
+import {SocialHub} from './social.js';
+import {LEVELS,RACE_SIZES,RACE_DURATION_MS} from './game.js';
+import {createRace,raceInfo,raceSnapshot,ownsRider,appendInputs} from './race.js';
+const fail=(message,status=400)=>{const e=new Error(message);e.status=status;throw e;};
+const validId=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
+const racing=(client,now)=>Boolean(client.room&&client.roomEnd>now);
+// Every operation reconstructs its state from Supabase. No worker affinity is required.
+export class LiveGame{
+  constructor(store){this.store=store;}
+  async hub(context,session,now,username){
+    const value=context.lobby.value||{},clients=new Map((value.clients||[]).map(c=>[c.id,{...c}]));
+    const closed=Object.fromEntries(Object.entries(value.closed||{}).filter(([,at])=>at>now-60000));
+    let created=null,dirty=false;
+    const scopedStore={loadSocial:async()=>{
+      if(dirty){const fresh=await this.store.liveContext(session.user.id);context.users=fresh.users;context.requests=fresh.requests;dirty=false;}
+      if(username&&!context.users.some(u=>u.key===username.normalize('NFKC').trim().toLowerCase())){
+        const target=await this.store.findAccount(username.normalize('NFKC').trim().toLowerCase());
+        if(target)context.users.push({id:target.id,key:target.username_key,name:target.username,friends:[]});
+      }
+      return {users:context.users,requests:context.requests};
+    }};
+    for(const method of ['addRequest','respondRequest','cancelRequest'])scopedStore[method]=async(...args)=>{await this.store[method](...args);dirty=true;};
+    const hub=new SocialHub({clients,store:scopedStore,send:()=>{},isRacing:c=>racing(c,now),prepareClient:c=>{c.room=null;c.roomEnd=0;},startRace:(players,level,size)=>{
+      created=createRace(players,level,size,now);
+      for(const c of players){c.room=created.id;c.roomEnd=created.start+RACE_DURATION_MS;}
+    }});
+    hub.parties=new Map((value.parties||[]).map(p=>[p.id,p]));hub.invites=new Map((value.invites||[]).map(i=>[i.id,i]));
+    let pruned=false;
+    for(const c of clients.values())if(c.lastSeen<now-45000){clients.delete(c.id);hub.disconnect(c);pruned=true;}
+    hub.expire();await hub.load();
+    return {hub,clients,closed,pruned,get race(){return created;},value:()=>({closed,clients:[...clients.values()],parties:[...hub.parties.values()],invites:[...hub.invites.values()]})};
+  }
+  async lobby(session,data,action='sync'){
+    if(!validId(data.id))fail('Reload the game to connect.',400);
+    // Quitting a race writes only this authenticated rider's cancellation into its own race row.
+    if(['cancel','disconnect'].includes(action)&&data.room)await this.cancelRace(session,data);
+    const friendAction=action.startsWith('friends/');
+    for(let attempt=0;attempt<12;attempt++){
+      const now=Date.now(),context=await this.store.liveContext(session.user.id),state=await this.hub(context,session,now,action==='friends/request'?data.username:null),{hub,clients}=state;
+      if(state.closed[data.id]&&action!=='disconnect')fail('This game tab has closed. Refresh to reconnect.',409);
+      let client=clients.get(data.id);
+      if(client&&(client.userId!==session.user.id||client.sessionHash!==session.hash))fail('This game connection belongs to another login.',401);
+      if(!client){client={id:data.id,userId:session.user.id,sessionHash:session.hash,name:session.user.username,room:null,roomEnd:0,gameReady:data.ready===true,lastSeen:now};clients.set(client.id,client);}
+      let result={},write=state.pruned||!context.lobby.value||!context.lobby.value.clients?.some(c=>c.id===data.id)||now-client.lastSeen>8000;
+      if(action==='disconnect'){state.closed[client.id]=now;clients.delete(client.id);hub.disconnect(client);write=true;}
+      else{
+        if(write||action!=='sync')client.lastSeen=now;
+        if(['connect','profile'].includes(action)||(action==='sync'&&data.ready===true&&!client.gameReady)){client.gameReady=client.gameReady||data.ready===true;write=true;}
+        else if(friendAction){result=await hub.handle(client,action,data);}
+        else if(action.startsWith('party/')){result=await hub.handle(client,action,data);write=true;}
+        else if(action==='join'){
+          if(client.party)fail('Leave your party to play against the computer.',409);
+          if(data.solo!==true)fail('Open Friends and invite a friend to race.',409);
+          if(racing(client,now))fail('Finish or quit your current race first.',409);
+          const level=Object.hasOwn(LEVELS,data.level)?data.level:'easy',size=RACE_SIZES.includes(data.size)?data.size:4;
+          hub.startRace([client],level,size);write=true;
+        }else if(action==='cancel'){if(client.room&&data.room&&client.room!==data.room)fail('This race has already changed.',409);client.room=null;client.roomEnd=0;write=true;}
+        else if(action!=='sync')fail('Not found.',404);
+      }
+      // Friend records have their own atomic DB operations; do not repeat side effects on a lobby conflict.
+      if(friendAction)return {ok:true,...result};
+      if(write&&!await this.store.compareLive('lobby',context.lobby.version,state.value(),state.race))continue;
+      const response={ok:true,...result,id:client.id,serverNow:now,social:action==='disconnect'?null:hub.view(client)};
+      if(client.room&&action!=='disconnect'){
+        const room=state.race||(await this.store.getLive('race:'+client.room)).value;
+        if(room&&ownsRider(room,session,client.id))response.race=raceInfo(room,now);
+      }
+      return response;
+    }
+    fail('The game is busy. Please try again.',409);
+  }
+  async room(session,data){
+    if(!validId(data.id)||!validId(data.room))fail('Invalid race.',400);
+    const row=await this.store.getLive('race:'+data.room);
+    if(!row.value)fail('This race has ended. Return to the paddock.',404);
+    if(!ownsRider(row.value,session,data.id))fail('This rider belongs to another login.',403);
+    return row;
+  }
+  async keys(session,data){
+    for(let attempt=0;attempt<12;attempt++){
+      const row=await this.room(session,data),room=row.value,now=Date.now();
+      if(room.finalized||now>=room.start+RACE_DURATION_MS)return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
+      const ack=appendInputs(room,data.id,data.events,now);
+      if(await this.store.compareLive('race:'+room.id,row.version,room))return {ok:true,ack};
+    }fail('Typing sync is busy. Retrying…',409);
+  }
+  async state(session,data){
+    for(let attempt=0;attempt<12;attempt++){
+      const row=await this.room(session,data),room=row.value,now=Date.now();
+      if(now>=room.start+RACE_DURATION_MS&&!room.finalized){room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;}
+      return {ok:true,state:raceSnapshot(room,now)};
+    }fail('Race sync is busy. Try again.',409);
+  }
+  async cancelRace(session,data){
+    for(let attempt=0;attempt<12;attempt++){
+      const row=await this.room(session,data),room=row.value;
+      if(room.finalized||room.cancelled[data.id]!==undefined||Date.now()>=room.start+RACE_DURATION_MS)return;
+      room.cancelled[data.id]=Date.now();
+      if(await this.store.compareLive('race:'+room.id,row.version,room))return;
+    }fail('Please try leaving the race again.',409);
+  }
+}

@@ -1,11 +1,26 @@
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
 export async function mockSupabase(){
-  const accounts=new Map(),sessions=new Map(),requests=new Map(),friendships=new Set();
+  const accounts=new Map(),sessions=new Map(),requests=new Map(),friendships=new Set(),live=new Map();
   const server=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://localhost'),table=u.pathname.replace('/rest/v1/','');let raw='';for await(const part of req)raw+=part;const body=raw?JSON.parse(raw):{};
     const json=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(data===undefined?'':JSON.stringify(data));};
     const eq=key=>u.searchParams.get(key)?.replace(/^eq\./,'');
+    if(table==='game_live_state'){
+      const row=live.get(eq('key'));return json(200,row?[row]:[]);
+    }
+    if(table==='rpc/game_live_cas'){
+      const row=live.get(body.p_key);if((row?.version||0)!==body.p_version)return json(200,false);
+      live.set(body.p_key,{value:body.p_value,version:(row?.version||0)+1});
+      if(body.p_race)live.set('race:'+body.p_race.id,{value:body.p_race,version:1});return json(200,true);
+    }
+    if(table==='rpc/game_live_context'){
+      const ownRequests=[...requests.values()].filter(r=>r.from_player===body.p_player||r.to_player===body.p_player),ids=new Set([body.p_player]);
+      for(const pair of friendships){const [from,to]=pair.split('|');if(from===body.p_player)ids.add(to);}
+      for(const r of ownRequests){ids.add(r.from_player);ids.add(r.to_player);}
+      const users=[...accounts.values()].filter(a=>ids.has(a.id)).map(a=>({id:a.id,key:a.username_key,name:a.username,friends:[...friendships].filter(f=>f.startsWith(a.id+'|')).map(f=>f.split('|')[1])}));
+      return json(200,{lobby:live.get('lobby')||{value:null,version:0},users,requests:ownRequests.map(r=>({id:r.id,from:r.from_player,to:r.to_player}))});
+    }
     if(table==='players'){
       if(req.method==='POST'){if([...accounts.values()].some(a=>a.username_key===body.username_key))return json(409,{code:'23505'});accounts.set(body.id,body);return json(201,[body]);}
       const result=[...accounts.values()].filter(a=>!eq('username_key')||a.username_key===eq('username_key'));return json(200,result.map(a=>Object.fromEntries((u.searchParams.get('select')||'id,username').split(',').map(k=>[k,a[k]]))));
@@ -28,5 +43,5 @@ export async function mockSupabase(){
     return json(404,{code:'PGRST205'});
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  return {url:`http://127.0.0.1:${server.address().port}`,accounts,sessions,requests,friendships,close:()=>new Promise(resolve=>server.close(resolve))};
+  return {url:`http://127.0.0.1:${server.address().port}`,accounts,sessions,requests,friendships,live,close:()=>new Promise(resolve=>server.close(resolve))};
 }

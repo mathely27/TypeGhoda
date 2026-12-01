@@ -7,7 +7,7 @@ export class SupabaseStore{
     const headers={apikey:this.key,'Content-Type':'application/json'};if(this.key.startsWith('eyJ'))headers.Authorization='Bearer '+this.key;if(prefer)headers.Prefer=prefer;
     let response;try{response=await this.fetcher(this.url+'/rest/v1/'+resource,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});}catch{throw new DatabaseError('Database is temporarily unavailable. Try again.');}
     const raw=await response.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{}
-    if(!response.ok){const code=data?.code||String(response.status);if(['PGRST205','PGRST202','42P01'].includes(code))throw new DatabaseError('Database setup is missing. Run supabase/schema.sql in Supabase SQL Editor.',code);if([401,403].includes(response.status))throw new DatabaseError('Supabase server key is invalid. Check .env.',code);if(code==='23505')throw new DatabaseError('This entry already exists.',code,409);if(code==='P0001')throw new DatabaseError('This request is no longer available.',code,409);throw new DatabaseError('Database request failed. Please try again.',code);}
+    if(!response.ok){const code=data?.code||String(response.status);if(['PGRST205','PGRST202','42P01'].includes(code))throw new DatabaseError('Database update needed. Run the latest Supabase setup SQL.',code);if([401,403].includes(response.status))throw new DatabaseError('Supabase server key is invalid. Check .env.',code);if(code==='23505')throw new DatabaseError('This entry already exists.',code,409);if(code==='P0001')throw new DatabaseError('This request is no longer available.',code,409);throw new DatabaseError('Database request failed. Please try again.',code);}
     return data;
   }
   async rows(table,select){const all=[];for(let offset=0;;offset+=1000){const chunk=await this.request(table+'?select='+select+'&limit=1000&offset='+offset);all.push(...chunk);if(chunk.length<1000)return all;}}
@@ -20,4 +20,8 @@ export class SupabaseStore{
   async addRequest(request){try{await this.request('friend_requests',{method:'POST',body:{id:request.id,from_player:request.from,to_player:request.to}});}catch(e){if(e.code==='23505')throw new DatabaseError('A request between you two is already pending.',e.code,409);throw e;}}
   async respondRequest(playerId,requestId,accept){await this.request('rpc/game_respond_friend_request',{method:'POST',body:{p_player:playerId,p_request:requestId,p_accept:accept}});}
   async cancelRequest(playerId,requestId){await this.request('friend_requests?id=eq.'+encodeURIComponent(requestId)+'&from_player=eq.'+encodeURIComponent(playerId),{method:'DELETE'});}
+  async liveContext(playerId){return this.request('rpc/game_live_context',{method:'POST',body:{p_player:playerId}});}
+  async getLive(key){const rows=await this.request('game_live_state?key=eq.'+encodeURIComponent(key)+'&select=value,version&limit=1');return rows[0]||{value:null,version:0};}
+  async compareLive(key,version,value,race=null){return this.request('rpc/game_live_cas',{method:'POST',body:{p_key:key,p_version:version,p_value:value,p_race:race}});}
+
 }
