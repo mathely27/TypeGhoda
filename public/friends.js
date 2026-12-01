@@ -2,17 +2,18 @@ const $=id=>document.getElementById(id);
 function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
 function button(text,action,className='social-action'){const b=el('button',className,text);b.type='button';b.addEventListener('click',action);return b;}
 export function mountFriends({post,toast,onPartyChange,getSettings,getClientId,isBusy}){
-  let snapshot=null,seenInvites=new Set(),seenRequests=new Set();
+  let snapshot=null,connectionError='',seenInvites=new Set(),seenRequests=new Set();
+  const connectionTimer=setTimeout(()=>{if(!snapshot){connectionError='Game server did not respond. Please reconnect.';render();}},15000);
   const dialog=$('friendsDialog');
-  async function run(action,data={}){try{const result=await post(action,data);if(result.message)toast(result.message);return true;}catch(e){toast(e.message);return false;}}
+  async function run(action,data={}){if(action==='friends/request')$('friendError').hidden=true;try{const result=await post(action,data);if(result.message)toast(result.message);return true;}catch(e){if(action==='friends/request'){$('friendError').textContent=e.message;$('friendError').hidden=false;}else toast(e.message);return false;}}
   function show(){if(!dialog.open)dialog.showModal();}
   $('friendsBtn').addEventListener('click',show);$('closeFriends').addEventListener('click',()=>dialog.close());
-  $('addFriendForm').addEventListener('submit',async e=>{e.preventDefault();const username=$('friendUsername').value;if(!username.trim()){toast('Enter your friend’s username.');return;}if(await run('friends/request',{username}))$('friendUsername').value='';});
+  $('addFriendForm').addEventListener('submit',async e=>{e.preventDefault();const username=$('friendUsername').value;if(!username.trim()){$('friendError').textContent='Enter your friend’s username.';$('friendError').hidden=false;return;}if(await run('friends/request',{username}))$('friendUsername').value='';});
   $('partyLeaveBtn').addEventListener('click',()=>run('party/leave'));
   function section(title,items,render,empty){const group=el('section','social-section');group.append(el('h3','',title));if(!items.length){if(empty)group.append(el('p','social-empty',empty));}else for(const item of items)group.append(render(item));return group;}
   function row(name,subtitle){const root=el('div','friend-row'),info=el('div','friend-info');info.append(el('strong','',name));if(subtitle)info.append(el('span','',subtitle));root.append(info);return root;}
   function render(){
-    const data=snapshot,body=$('friendsContent');body.replaceChildren();$('addFriendBtn').disabled=!data;if(!data){body.append(el('p','social-empty','Connecting…'));return;}
+    const data=snapshot,body=$('friendsContent');body.replaceChildren();$('addFriendBtn').disabled=!data;if(!data){body.append(el('p','social-empty',connectionError||'Connecting…'));if(connectionError)body.append(button('RETRY',()=>location.reload(),'social-action primary'));return;}
     const count=data.incoming.length+data.invites.length;$('friendsBadge').textContent=count;$('friendsBadge').hidden=!count;
     $('friendsCount').textContent=data.friends.filter(f=>f.online).length+' online';
     if(data.party){const p=data.party,host=p.ownerClientId===getClientId(),group=el('section','party-card');group.append(el('h3','',host?'Your party':'Friend’s party'));group.append(el('p','party-settings',p.level.toUpperCase()+' · '+p.members.length+'/'+p.size+' RACERS'));
@@ -28,5 +29,5 @@ export function mountFriends({post,toast,onPartyChange,getSettings,getClientId,i
     const party=data.party;$('partyBar').hidden=!party;if(party){$('partySummary').textContent=party.members.map(m=>m.clientId===getClientId()?'You':m.name).join(' + ');$('partyInfo').textContent=party.members.length+'/'+party.size+(party.ownerClientId===getClientId()?' · Host':' · Waiting for host');}
   }
   render();
-  return {update(data){snapshot=data;onPartyChange(data.party);render();const freshInvites=data.invites.filter(i=>!seenInvites.has(i.id)),freshRequests=data.incoming.filter(r=>!seenRequests.has(r.id));if(freshInvites.length){toast(freshInvites[0].fromName+' invited you to race.');if(!isBusy()&&!document.querySelector('dialog[open]'))show();}else if(freshRequests.length)toast(freshRequests[0].name+' sent a friend request.');seenInvites=new Set(data.invites.map(i=>i.id));seenRequests=new Set(data.incoming.map(r=>r.id));},refresh:render,close(){dialog.close();},async settings(){if(snapshot?.party?.ownerClientId===getClientId()&&!await run('party/settings',getSettings())){onPartyChange(snapshot.party);render();}}};
+  return {failed(message){if(!snapshot){clearTimeout(connectionTimer);connectionError=message;render();}},update(data){clearTimeout(connectionTimer);connectionError='';snapshot=data;onPartyChange(data.party);render();const freshInvites=data.invites.filter(i=>!seenInvites.has(i.id)),freshRequests=data.incoming.filter(r=>!seenRequests.has(r.id));if(freshInvites.length){toast(freshInvites[0].fromName+' invited you to race.');if(!isBusy()&&!document.querySelector('dialog[open]'))show();}else if(freshRequests.length)toast(freshRequests[0].name+' sent a friend request.');seenInvites=new Set(data.invites.map(i=>i.id));seenRequests=new Set(data.incoming.map(r=>r.id));},refresh:render,show,close(){dialog.close();},async settings(){if(snapshot?.party?.ownerClientId===getClientId()&&!await run('party/settings',getSettings())){onPartyChange(snapshot.party);render();}}};
 }

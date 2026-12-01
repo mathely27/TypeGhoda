@@ -1,0 +1,18 @@
+# One Node process owns live races, parties and SSE connections.
+services:
+  - type: web
+    name: typeghoda
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /login.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false

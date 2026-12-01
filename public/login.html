@@ -4,8 +4,9 @@
 <div class="login-sun" aria-hidden="true"></div><div class="login-cloud cloud-one" aria-hidden="true"></div><div class="login-cloud cloud-two" aria-hidden="true"></div><div class="login-hills" aria-hidden="true"></div><div class="login-ground" aria-hidden="true"></div><div class="login-track" aria-hidden="true"></div>
 <div class="login-content"><h1><span>GALLOP</span> <b>TYPE</b></h1><section class="login-card" aria-label="Login">
 <svg class="login-horse" viewBox="0 0 40 36" aria-hidden="true"><path d="M4 15h20v-5h4V4h4v6h4v11h-8v6h-4v9h-5V25h-9v11H5V22H1V10h4z" fill="currentColor"/><path d="M30 13h3v3h-3z" fill="#1d3445"/></svg>
-<h2>LOGIN</h2><form id="loginForm" novalidate autocomplete="off">
+<h2 id="loginTitle" class="sr-only">LOGIN</h2><div class="login-tabs" role="group" aria-label="Account action"><button type="button" data-auth="login" class="selected" aria-pressed="true">LOGIN</button><button type="button" data-auth="register" aria-pressed="false">NEW PLAYER</button></div><form id="loginForm" novalidate autocomplete="off">
 <label for="username">Username</label><input id="username" name="username" type="text" placeholder="Your name" autocapitalize="off" spellcheck="false" autocomplete="off">
-<label for="password">Password</label><input id="password" name="password" type="password" placeholder="Your password" autocomplete="off">
-<button class="start login-submit" type="submit">LET’S PLAY</button>
+<label for="password">Password</label><input id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password">
+<p id="loginError" class="form-error" role="alert" hidden></p>
+<button id="loginSubmit" class="start login-submit" type="submit">LET’S PLAY</button>
 </form></section></div></main><script type="module" src="/login.js"></script></body></html>
