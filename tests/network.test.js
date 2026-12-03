@@ -14,3 +14,27 @@ test('a delayed old lobby response cannot restart the previous race',async t=>{
   const game=await connected(t,async()=>response({social}));const seen=[];game.pollRace=()=>{};game.addEventListener('race',e=>seen.push(JSON.parse(e.data).room));
   game.ingest({race:{room:'first',start:100}});game.ingest({race:{room:'second',start:200}});game.ingest({race:{room:'first',start:100}});assert.deepEqual(seen,['first','second']);assert.equal(game.room,'second');
 });
+
+test('accept/decline applies its response immediately and ignores a slower earlier sync',async t=>{
+  let resolveSync;const game=await connected(t,async url=>{
+    if(url.endsWith('/sync'))return new Promise(resolve=>{resolveSync=resolve;});
+    if(url.endsWith('/friends/respond'))return response({social:{...social,friends:[{name:'Bob'}],incoming:[]}});
+    return response({social});
+  });
+  const seen=[];game.addEventListener('social',e=>seen.push(JSON.parse(e.data)));
+  const oldSync=game.sync();await game.post('friends/respond',{requestId:'request',accept:true});assert.equal(seen.at(-1).friends[0].name,'Bob');
+  resolveSync(response({social:{...social,incoming:[{id:'request'}]}}));await oldSync;assert.equal(seen.at(-1).incoming.length,0);assert.equal(seen.at(-1).friends[0].name,'Bob');
+});
+
+test('parallel friend responses reconcile once without restoring either handled request',async t=>{
+  const pending={},requests=[];const game=await connected(t,async(url,options)=>{
+    const data=JSON.parse(options.body);requests.push(url);
+    if(url.endsWith('/friends/respond'))return new Promise(resolve=>{pending[data.requestId]=resolve;});
+    return response({social});
+  });
+  const seen=[];game.addEventListener('social',e=>seen.push(JSON.parse(e.data)));
+  const first=game.post('friends/respond',{requestId:'one',accept:false}),second=game.post('friends/respond',{requestId:'two',accept:false});
+  pending.two(response({social:{...social,incoming:[{id:'one'}]}}));await second;
+  pending.one(response({social:{...social,incoming:[{id:'two'}]}}));await first;await game.polling;
+  assert.equal(seen.at(-1)?.incoming.length||0,0);assert.equal(requests.filter(url=>url.endsWith('/sync')).length,1);
+});

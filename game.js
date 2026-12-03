@@ -1,4 +1,4 @@
-export const RACE_DURATION_MS = 10000;
+export const RACE_DURATION_MS = 30000;
 export const COUNTDOWN_MS = 2000;
 export const MATCH_WAIT_MS = 2500;
 export const RACE_SIZES = [2, 3, 4, 8];
@@ -8,11 +8,63 @@ export const LEVELS = {
   hard: {label:'Hard',wpm:70,minWpm:70,maxWpm:70,accuracy:.985}
 };
 const passages={
-  easy:'ride into the sunrise and race across the green valley keep your hands steady and let your horse fly every perfect letter gives you power chase the flag and find your flow ',
-  medium:'find your rhythm and ride beyond the mountains a steady hand wins the sprint keep your focus as the rivals thunder past the trees precision and speed bring you closer to the finish ',
-  hard:'the rivals accelerate through the final stretch build a perfect combo and chase a legendary victory keep your rhythm sharp as the crowd cheers every keystroke counts in this lightning sprint '
+  easy:[
+    'the morning sun shines on a quiet road beside the blue lake',
+    'a small fox runs past the old gate and into the green woods',
+    'we pack our bags and take the train to a town near the sea',
+    'fresh rain falls on the grass as birds sing from the tall trees',
+    'my friend brings warm bread and a cup of tea to the garden',
+    'ride over the hill and follow the path toward the bright red barn',
+    'the little boat moves across the water while the wind fills its sail',
+    'a cool breeze makes the leaves dance outside the open window',
+    'we build a sand castle and watch the waves roll onto the shore',
+    'the sky turns gold as the last light fades behind the hills',
+    'keep a steady pace and let each clean word carry you forward',
+    'a happy dog waits by the door with a ball ready for a game',
+    'take a deep breath and enjoy the ride through the wide open field',
+    'the market is full of sweet fruit and flowers in every color',
+    'at night we sit by the fire and tell stories under the stars',
+    'a paper plane glides over the desk and lands near a stack of books'
+  ],
+  medium:[
+    'a silver train winds through the valley as the morning mist begins to lift',
+    'the village market opens early with fresh peaches and colorful handmade baskets',
+    'find a comfortable rhythm and keep your attention on the words ahead',
+    'beneath the wooden bridge a gentle river carries fallen leaves toward the coast',
+    'our afternoon adventure follows a narrow trail between the cliffs and the forest',
+    'the library windows glow as readers settle into their favorite quiet corners',
+    'a patient rider knows that smooth steady progress can win a close competition',
+    'clouds gather above the mountains while sunlight still warms the valley below',
+    'we sketch the harbor and watch fishing boats return with the evening tide',
+    'every small improvement begins with practice and a little patience each day',
+    'the bakery fills the street with the smell of cinnamon and freshly baked bread',
+    'follow the lanterns along the garden path until you reach the old stone fountain',
+    'a curious traveler discovers a hidden courtyard beyond the crowded city square',
+    'music drifts from an open window as cyclists pass beneath the flowering trees',
+    'the final stretch rewards a clear mind and a steady flow of accurate letters',
+    'we share stories on the station platform while waiting for the midnight train'
+  ],
+  hard:[
+    'beyond the ancient observatory a winding staircase reveals an extraordinary view of the coastline',
+    'consistent concentration transforms unfamiliar combinations into confident and effortless movements',
+    'the expedition crossed a spectacular landscape of shimmering glaciers and weathered volcanic stone',
+    'an unexpected opportunity encourages the curious apprentice to investigate a mysterious invention',
+    'precision becomes increasingly valuable when competitors accelerate through the challenging final stretch',
+    'the orchestra rehearses a complicated arrangement beneath the magnificent ceiling of the concert hall',
+    'a thoughtful explanation can illuminate connections that initially appear entirely unrelated',
+    'reflections of distant constellations tremble across the surface of the remarkably still reservoir',
+    'the photographer patiently captures the intricate patterns formed by sunlight and drifting shadows',
+    'a resourceful explorer adapts to unfamiliar surroundings without abandoning careful preparation',
+    'rhythmic keystrokes and deliberate accuracy create a dependable foundation for exceptional performance',
+    'the enthusiastic archaeologist uncovers a collection of beautifully preserved ceremonial instruments',
+    'throughout the competition independent decisions gradually reshape the distance between determined rivals',
+    'a spectacular thunderstorm interrupts the expedition before disappearing beyond the eastern horizon',
+    'imagination and experimentation often reveal possibilities that conventional approaches overlook',
+    'the magnificent greenhouse shelters an astonishing variety of delicate and unusual flowering plants'
+  ]
 };
-export const raceText=level=>passages[level]||passages.easy;
+// A fresh shuffled passage is stored once per room, so every racer types the same text.
+export function raceText(level,rng=Math.random){const pool=[...(passages[level]||passages.easy)];for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}return pool.join(' ')+' ';}
 export function makeRider(id,name,bot=false){return {id,name,bot,distance:0,speed:0,index:0,correct:0,errors:0,streak:0,bestStreak:0,recent:[],errorAt:-1,lastInput:0,firstInput:null,blocked:false,nextKeyAt:0,botWpm:0};}
 export function typeKey(rider,char,text,now){
   if(char==='\b')return false;

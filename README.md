@@ -27,7 +27,7 @@ Profiles made before database login was added were display names only. Create a 
 
 ## Race
 
-Choose FRIENDS or CPU, 2/3/4/8 racers, and a difficulty. A race has a 2-second countdown and exactly 10 seconds of racing. FRIENDS opens invitations to registered friends; CPU starts a race against the computer. Unused slots in a friends race are filled with CPUs.
+Choose FRIENDS or CPU, 2/3/4/8 racers, and a difficulty. A race has a 2-second countdown and exactly 30 seconds of racing. FRIENDS opens invitations to registered friends; CPU starts a race against the computer. Unused slots in a friends race are filled with CPUs.
 
 There is **no automatic movement**:
 
@@ -37,7 +37,7 @@ There is **no automatic movement**:
 - A wrong character immediately locks that horse's position and triggers a short braking animation. It remains stopped until the correct highlighted character is typed. Backspace does not bypass the error lock.
 - Each rival moves according to its own input, errors, pace, and combo. The 3D positions use actual race distance, not elapsed-time animation. Larger spatial gaps and gap values in the standings make the differences visible.
 
-The endless text ribbon slides from right to left as you type. Type the gold character; red means you must fix the current character. Copy/paste is disabled. The racer who has traveled farthest when the 10-second timer ends wins. The long course is scenery for a timed sprint, so crossing its far end is not required.
+Each race shuffles a fresh passage from a difficulty-specific sentence bank. All players in a room receive the same passage, with enough text for a full 30-second race. The endless text ribbon slides from right to left as you type. Type the gold character; red means you must fix the current character. Copy/paste is disabled. The racer who has traveled farthest when the 30-second timer ends wins. The long course is scenery for a timed sprint, so crossing its far end is not required.
 
 Easy CPUs target 40–65 WPM. Medium targets 60 WPM and Hard 70 WPM, with individual pace variation of about ±10%, different starts, rhythm variations, and independent mistakes. CPUs can win; fast, accurate human typing can beat them. A disconnect replaces that rider with a CPU so everyone else can finish.
 
@@ -61,9 +61,9 @@ The mobile layout adapts to narrow screens and reserves room for the typing slot
 
 ## Multiplayer and Vercel deployment
 
-Only the existing Vercel and Supabase services are used. No additional account, SDK, socket provider, or paid host is required by the code. The browser sends short authenticated sync requests, not a long-lived SSE connection. Lobby updates use approximately one request a second; during a race, snapshots refresh after each response plus 120ms. The renderer interpolates between snapshots. This approach uses Vercel requests and Supabase database traffic; existing plan quotas still apply.
+Only the existing Vercel and Supabase services are used. No additional account, SDK, socket provider, or paid host is required by the code. Accept/decline responses include the updated friends list directly, without waiting for a second refresh request. Request buttons show progress immediately and block duplicate submissions. The Friends dialog polls more frequently while open; Vercel functions run near the existing Sydney Supabase database to reduce database round-trip latency. The browser sends short authenticated sync requests, not a long-lived SSE connection. Lobby updates use approximately one request a second; during a race, snapshots refresh after each response plus 120ms. The renderer interpolates between snapshots. This approach uses Vercel requests and Supabase database traffic; existing plan quotas still apply.
 
-The Supabase `game_live_state` table contains a shared lobby and independent race documents. Version-checked database writes prevent concurrent instances from losing each other's changes. Race creation and removing its party are atomic. Typing is batched with sequence numbers; retries do not duplicate letters. The server replays the same deterministic 25ms simulation from stored inputs, so server restarts and different workers produce consistent positions and results. CPU movement and the 10-second finish do not depend on a background timer. This is intended for a small game; a heavily populated global lobby would need partitioning.
+The Supabase `game_live_state` table contains a shared lobby and independent race documents. Version-checked database writes prevent concurrent instances from losing each other's changes. Race creation and removing its party are atomic. Typing is batched with sequence numbers; retries do not duplicate letters. The server replays the same deterministic 25ms simulation from stored inputs, so server restarts and different workers produce consistent positions and results. CPU movement and the 30-second finish do not depend on a background timer. This is intended for a small game; a heavily populated global lobby would need partitioning.
 
 To update an existing project:
 
@@ -80,4 +80,4 @@ For a local test, sign in to two accounts using separate browser profiles/privat
 
 The horse is Quaternius's CC0 animated model with its Gallop and Idle clips. The jockey meshes, riding motion, 3D course and scenery, music, and effects are project code. Model provenance and license links are in `public/assets/CREDITS.md`; Three.js's MIT license is in `public/vendor/THREE-LICENSE.txt`.
 
-`npm run dev` runs the server in watch mode. `npm test` checks typing physics, stationary and idle states, error locks and recovery, independent competition, difficulty targets, shared friend races, CPU fill, disconnect substitution, the exact 10-second finish, password verification, persisted sessions, unknown-player rejection, authenticated API access, persistent friendships, friend-request responses, presence, party invitations, invite expiry, host transfer, and shared friend races.
+`npm run dev` runs the server in watch mode. `npm test` checks typing physics, stationary and idle states, error locks and recovery, independent competition, difficulty targets, shared friend races, CPU fill, disconnect substitution, the exact 30-second finish, password verification, persisted sessions, unknown-player rejection, authenticated API access, persistent friendships, friend-request responses, presence, party invitations, invite expiry, host transfer, and shared friend races.

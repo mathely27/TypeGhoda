@@ -1,6 +1,6 @@
 import {SocialHub} from './social.js';
-import {LEVELS,RACE_SIZES,RACE_DURATION_MS} from './game.js';
-import {createRace,raceInfo,raceSnapshot,ownsRider,appendInputs} from './race.js';
+import {LEVELS,RACE_SIZES} from './game.js';
+import {createRace,raceInfo,raceSnapshot,raceDuration,ownsRider,appendInputs} from './race.js';
 const fail=(message,status=400)=>{const e=new Error(message);e.status=status;throw e;};
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
 const racing=(client,now)=>Boolean(client.room&&client.roomEnd>now);
@@ -10,19 +10,26 @@ export class LiveGame{
   async hub(context,session,now,username){
     const value=context.lobby.value||{},clients=new Map((value.clients||[]).map(c=>[c.id,{...c}]));
     const closed=Object.fromEntries(Object.entries(value.closed||{}).filter(([,at])=>at>now-60000));
-    let created=null,dirty=false;
+    let created=null;
     const scopedStore={loadSocial:async()=>{
-      if(dirty){const fresh=await this.store.liveContext(session.user.id);context.users=fresh.users;context.requests=fresh.requests;dirty=false;}
       if(username&&!context.users.some(u=>u.key===username.normalize('NFKC').trim().toLowerCase())){
         const target=await this.store.findAccount(username.normalize('NFKC').trim().toLowerCase());
         if(target)context.users.push({id:target.id,key:target.username_key,name:target.username,friends:[]});
       }
       return {users:context.users,requests:context.requests};
     }};
-    for(const method of ['addRequest','respondRequest','cancelRequest'])scopedStore[method]=async(...args)=>{await this.store[method](...args);dirty=true;};
+    // Apply the confirmed mutation to this scoped snapshot instead of fetching the same data again.
+    scopedStore.addRequest=async request=>{await this.store.addRequest(request);context.requests.push(request);};
+    scopedStore.respondRequest=async(playerId,requestId,accept)=>{
+      const request=context.requests.find(r=>r.id===requestId&&r.to===playerId);
+      await this.store.respondRequest(playerId,requestId,accept);
+      if(accept&&request)for(const [id,friend] of [[request.from,request.to],[request.to,request.from]]){const user=context.users.find(u=>u.id===id);if(user&&!user.friends.includes(friend))user.friends.push(friend);}
+      context.requests=context.requests.filter(r=>r.id!==requestId);
+    };
+    scopedStore.cancelRequest=async(playerId,requestId)=>{await this.store.cancelRequest(playerId,requestId);context.requests=context.requests.filter(r=>!(r.id===requestId&&r.from===playerId));};
     const hub=new SocialHub({clients,store:scopedStore,send:()=>{},isRacing:c=>racing(c,now),prepareClient:c=>{c.room=null;c.roomEnd=0;},startRace:(players,level,size)=>{
       created=createRace(players,level,size,now);
-      for(const c of players){c.room=created.id;c.roomEnd=created.start+RACE_DURATION_MS;}
+      for(const c of players){c.room=created.id;c.roomEnd=created.start+raceDuration(created);}
     }});
     hub.parties=new Map((value.parties||[]).map(p=>[p.id,p]));hub.invites=new Map((value.invites||[]).map(i=>[i.id,i]));
     let pruned=false;
@@ -58,7 +65,7 @@ export class LiveGame{
         else if(action!=='sync')fail('Not found.',404);
       }
       // Friend records have their own atomic DB operations; do not repeat side effects on a lobby conflict.
-      if(friendAction)return {ok:true,...result};
+      if(friendAction)return {ok:true,...result,social:hub.view(client)};
       if(write&&!await this.store.compareLive('lobby',context.lobby.version,state.value(),state.race))continue;
       const response={ok:true,...result,id:client.id,serverNow:now,social:action==='disconnect'?null:hub.view(client)};
       if(client.room&&action!=='disconnect'){
@@ -79,7 +86,7 @@ export class LiveGame{
   async keys(session,data){
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value,now=Date.now();
-      if(room.finalized||now>=room.start+RACE_DURATION_MS)return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
+      if(room.finalized||now>=room.start+raceDuration(room))return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
       const ack=appendInputs(room,data.id,data.events,now);
       if(await this.store.compareLive('race:'+room.id,row.version,room))return {ok:true,ack};
     }fail('Typing sync is busy. Retrying…',409);
@@ -87,14 +94,14 @@ export class LiveGame{
   async state(session,data){
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value,now=Date.now();
-      if(now>=room.start+RACE_DURATION_MS&&!room.finalized){room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;}
+      if(now>=room.start+raceDuration(room)&&!room.finalized){room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;}
       return {ok:true,state:raceSnapshot(room,now)};
     }fail('Race sync is busy. Try again.',409);
   }
   async cancelRace(session,data){
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value;
-      if(room.finalized||room.cancelled[data.id]!==undefined||Date.now()>=room.start+RACE_DURATION_MS)return;
+      if(room.finalized||room.cancelled[data.id]!==undefined||Date.now()>=room.start+raceDuration(room))return;
       room.cancelled[data.id]=Date.now();
       if(await this.store.compareLive('race:'+room.id,row.version,room))return;
     }fail('Please try leaving the race again.',409);

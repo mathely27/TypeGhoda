@@ -1,18 +1,20 @@
 import {randomUUID} from 'node:crypto';
 import {LEVELS,COUNTDOWN_MS,RACE_DURATION_MS,makeRider,raceText,typeKey,advanceRider,rankRiders,riderView} from './game.js';
 function random(seed){let n=0;for(const c of seed)n=(Math.imul(n,31)+c.charCodeAt(0))|0;return ()=>{n|=0;n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+// Rooms created before the 30-second update retain their original 10-second duration.
+export const raceDuration=room=>room.duration??10000;
 export function createRace(players,level,size,now=Date.now()){
   const id=randomUUID(),start=now+COUNTDOWN_MS;
   const riders=players.map(p=>({id:p.id,name:p.name,bot:false,userId:p.userId,sessionHash:p.sessionHash}));
   const names=['Dusty','Blaze','Comet','Storm','Willow','Rocket','Ember'];
   while(riders.length<size)riders.push({id:'cpu-'+randomUUID(),name:names[riders.length%names.length],bot:true});
-  return {id,level,size,start,text:raceText(level),riders,inputs:{},cancelled:{}};
+  return {id,level,size,start,duration:RACE_DURATION_MS,text:raceText(level,random(id+'passage')),riders,inputs:{},cancelled:{}};
 }
-export function raceInfo(room,now=Date.now()){return {room:room.id,text:room.text,level:room.level,size:room.size,start:room.start,serverNow:now,duration:RACE_DURATION_MS};}
+export function raceInfo(room,now=Date.now()){return {room:room.id,text:room.text,level:room.level,size:room.size,start:room.start,serverNow:now,duration:raceDuration(room)};}
 export function ownsRider(room,session,id){return room.riders.some(r=>r.id===id&&!r.bot&&r.userId===session.user.id&&r.sessionHash===session.hash);}
 // Replay a short, deterministic 25ms simulation. No process clock, timer or in-memory room is required.
 export function raceSnapshot(room,now=Date.now()){
-  const end=room.start+RACE_DURATION_MS,until=Math.min(Math.max(now,room.start),end),elapsed=(until-room.start)/1000;
+  const duration=raceDuration(room),end=room.start+duration,until=Math.min(Math.max(now,room.start),end),elapsed=(until-room.start)/1000;
   const riders=room.riders.map(source=>{
     const r=makeRider(source.id,source.name,source.bot),rng=random(room.id+source.id),level=LEVELS[room.level];
     r.botWpm=level.minWpm===level.maxWpm?level.wpm*(.9+rng()*.2):level.minWpm+rng()*(level.maxWpm-level.minWpm);
@@ -28,10 +30,10 @@ export function raceSnapshot(room,now=Date.now()){
     }tick=next;
   }
   const list=riders.map(i=>i.r),ranks=rankRiders(list),finished=now>=end;
-  return {room:room.id,status:finished?'finished':now<room.start?'countdown':'racing',start:room.start,serverNow:now,duration:RACE_DURATION_MS,elapsed,remaining:Math.max(0,10-elapsed),winner:finished?ranks[0].id:null,size:room.size,riders:list.map(r=>({...riderView(r,elapsed),rank:ranks.indexOf(r)+1}))};
+  return {room:room.id,status:finished?'finished':now<room.start?'countdown':'racing',start:room.start,serverNow:now,duration:raceDuration(room),elapsed,remaining:Math.max(0,duration/1000-elapsed),winner:finished?ranks[0].id:null,size:room.size,riders:list.map(r=>({...riderView(r,elapsed),rank:ranks.indexOf(r)+1}))};
 }
 export function appendInputs(room,id,events,now=Date.now()){
-  const list=room.inputs[id]||[],end=room.start+RACE_DURATION_MS;
+  const list=room.inputs[id]||[],end=room.start+raceDuration(room);
   if(!Array.isArray(events)||events.length>100)throw new Error('Invalid typing batch.');
   let seq=list.at(-1)?.seq||0;
   for(const event of events){
