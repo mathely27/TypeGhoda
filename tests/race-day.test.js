@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createRaceDay} from '../public/race-day.js';
+import {bakeStatic} from '../public/scenery-batch.js';
 
 function world(t,count=8){
   const materials=new Map(),day=createRaceDay(count,2200,color=>{if(!materials.has(color))materials.set(color,new THREE.MeshStandardMaterial({color}));return materials.get(color);});
@@ -22,5 +23,25 @@ test('greenery and fairground props keep the close camera view clear',t=>{
     const camera=new THREE.Vector3(lane-9,4.45,z-3.5),target=new THREE.Vector3(lane,height,z),direction=target.clone().sub(camera),distance=direction.length();
     const ray=new THREE.Raycaster(camera,direction.normalize(),0,distance-.1);
     assert.equal(ray.intersectObjects(day.root.children,true).length,0,`Camera obstructed at z=${z}, height=${height}`);
+  }
+});
+
+test('race-day startup batches the real scenery without breaking geometry or animated spectators',t=>{
+  for(const size of [2,4,8]){
+    const day=world(t,size),crowd=day.crowd.children.map(mesh=>mesh.instanceMatrix.array.slice());
+    let triangles=0;
+    day.scenery.traverse(mesh=>{if(mesh.isMesh)triangles+=(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3;});
+    bakeStatic(day.scenery);
+    let batchedTriangles=0;
+    for(const mesh of day.scenery.children){
+      assert.ok(mesh.geometry?.attributes.position,`Missing geometry after batching ${size} racers`);
+      assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+      mesh.geometry.computeBoundingSphere();assert.ok(Number.isFinite(mesh.geometry.boundingSphere.radius));
+      batchedTriangles+=(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3;
+    }
+    assert.equal(batchedTriangles,triangles,'All scenery must survive batching');
+    assert.ok(day.scenery.children.length<60,'Static scenery stays batched for rendering');
+    day.update(1,15);
+    assert.ok(day.crowd.children.some((mesh,i)=>mesh.instanceMatrix.array.some((value,j)=>value!==crowd[i][j])));
   }
 });

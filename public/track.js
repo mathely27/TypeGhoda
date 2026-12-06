@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from './vendor/utils/SkeletonUtils.js';
-import {mergeGeometries} from './vendor/utils/BufferGeometryUtils.js';
+import {bakeStatic} from './scenery-batch.js';
 import {OrbitControls} from './vendor/controls/OrbitControls.js';
 import {PlayerMotion,COURSE_LENGTH} from './horse-motion.js';
 import {createRaceDay} from './race-day.js';
@@ -49,12 +49,6 @@ function rebuild(count){
   for(const r of riders){scene.remove(r.root);r.mixer.stopAllAction();r.root.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isMesh){if(!o.userData.sharedHorse)o.geometry?.dispose();if(o.userData.sharedHorse||o.userData.privateMaterial)o.material?.dispose();}});}
   riders=Array.from({length:count},(_,i)=>buildHorse(i,count));
   buildTrack(count);resetCamera();
-}
-// Batch static scenery by material to keep draw calls low on phones.
-function bakeStatic(group){
-  group.updateMatrixWorld(true);const inverse=new THREE.Matrix4().copy(group.matrixWorld).invert(),buckets=new Map();
-  group.traverse(o=>{if(o.isMesh){const key=o.material;const geometry=o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse,o.matrixWorld));if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(geometry);o.geometry.dispose();}});
-  group.clear();for(const [material,geometries] of buckets){const combined=mergeGeometries(geometries);for(const g of geometries)g.dispose();const mesh=new THREE.Mesh(combined,material);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);}
 }
 function buildTrack(count){
   if(raceDay){scene.remove(raceDay.root);raceDay.dispose();}
