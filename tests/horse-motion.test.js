@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HorseMotion,WORLD_SCALE,COURSE_LENGTH} from '../public/horse-motion.js';
+import {HorseMotion,PlayerMotion,WORLD_SCALE,COURSE_LENGTH} from '../public/horse-motion.js';
 import {FINISH_DISTANCE} from '../public/race-rules.js';
 
 test('uneven network snapshots produce continuous forward travel instead of packet-sized jumps',()=>{
@@ -29,4 +29,18 @@ test('animation reaches the final approved distance and settles at every display
 });
 test('the race finish distance matches the visible finish line',()=>{
   assert.ok(COURSE_LENGTH>1400);assert.equal(FINISH_DISTANCE*WORLD_SCALE,COURSE_LENGTH-100);
+});
+test('the local horse stops within 350ms even while delayed movement snapshots keep arriving',()=>{
+  for(const hz of [30,60,120]){
+    const rider=new PlayerMotion(),rival=new PlayerMotion(),dt=1/hz;
+    rider.push({distance:0,speed:80},0,0);rival.push({distance:0,speed:80},0,0);rider.input(0,true);
+    let stopped=null;
+    for(let frame=1;frame<=hz*2;frame++){
+      const now=frame*1000/hz;if(frame%Math.max(1,Math.round(hz*.12))===0){const data={distance:now*.08,speed:80};rider.push(data,now,now);rival.push(data,now,now);}
+      rider.update(now,dt);rival.update(now,dt);
+      if(now>=350){stopped??=rider.position;assert.equal(rider.position,stopped);assert.equal(rider.speed,0);}
+    }
+    assert.ok(rival.position>rider.position);const held=rider.position;rider.input(2000,true);rider.update(2010,.01);assert.ok(rider.position>held);assert.ok(rider.position-held<=.3);
+    rider.input(2020,false);const braking=rider.position;rider.update(2030,.01);assert.equal(rider.position,braking);assert.equal(rider.speed,0);
+  }
 });

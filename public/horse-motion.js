@@ -1,4 +1,4 @@
-import {WORLD_SCALE} from './race-rules.js';
+import {WORLD_SCALE,VISUAL_IDLE_MS} from './race-rules.js';
 export {WORLD_SCALE,COURSE_LENGTH} from './race-rules.js';
 
 // Render between approved race snapshots instead of chasing each new position.
@@ -33,5 +33,20 @@ export class HorseMotion{
     }
     position=Math.max(this.position,Math.min(last.position,position));
     this.speed=dt>0?(position-this.position)/dt:0;this.position=position;
+  }
+}
+
+// Only this browser's rider uses the local input deadline. Keep consuming server
+// snapshots while paused, then reconcile forward smoothly on the next correct key.
+export class PlayerMotion{
+  constructor(){this.source=new HorseMotion();this.lastInput=null;this.blocked=false;this.position=0;this.speed=0;}
+  input(now,correct){this.lastInput=now;this.blocked=!correct;}
+  push(...args){this.source.push(...args);}
+  update(now,dt,racing=true){
+    this.source.update(now,dt);
+    if(this.lastInput===null){this.position=this.source.position;this.speed=this.source.speed;return;}
+    if(racing&&(this.blocked||now-this.lastInput>=VISUAL_IDLE_MS)){this.speed=0;return;}
+    const step=Math.min(Math.max(0,this.source.position-this.position),Math.max(4,this.source.speed*1.25)*dt);
+    this.position+=step;this.speed=dt>0?step/dt:0;
   }
 }

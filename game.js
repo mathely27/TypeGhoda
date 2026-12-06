@@ -1,3 +1,4 @@
+import {IDLE_STOP_MS} from './public/race-rules.js';
 export {FINISH_DISTANCE} from './public/race-rules.js';
 export const COUNTDOWN_MS = 2000;
 export const MATCH_WAIT_MS = 2500;
@@ -82,10 +83,10 @@ export function advanceRider(rider,dt,now){
   const window=Math.min(2.2,Math.max(.6,(now-(rider.firstInput??now))/1000));
   const wpm=rider.recent.length/window*12;
   const silence=rider.firstInput===null?Infinity:now-rider.lastInput;
-  const activity=Math.max(0,Math.min(1,(700-silence)/450));
+  const activity=Math.max(0,Math.min(1,(IDLE_STOP_MS-30-silence)/260));
   const target=rider.blocked||!rider.recent.length?0:Math.min(240,(38+wpm*.95)*(1+Math.min(rider.streak,40)/80))*activity;
   rider.speed+=(target-rider.speed)*Math.min(1,dt*(rider.blocked?18:10));
-  if(rider.firstInput===null||silence>=900||rider.speed<.25&&target===0)rider.speed=0;
+  if(rider.firstInput===null||silence>=IDLE_STOP_MS||rider.speed<.25&&target===0)rider.speed=0;
   // A wrong letter locks this racer in place; braking is visible in the animation.
   if(!rider.blocked)rider.distance+=rider.speed*dt;
 }

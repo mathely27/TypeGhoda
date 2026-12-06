@@ -1,3 +1,5 @@
 export const WORLD_SCALE=.25;
 export const COURSE_LENGTH=2200;
 export const FINISH_DISTANCE=(COURSE_LENGTH-100)/WORLD_SCALE;
+export const IDLE_STOP_MS=450;
+export const VISUAL_IDLE_MS=350;

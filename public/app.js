@@ -1,8 +1,9 @@
 import {GameConnection} from './network.js';
 import {mountFriends} from './friends.js';
 import {getProfile,leaveGame,refreshProfile} from './profile.js';
-import {setTrackState,setPreviewSize,trackReady} from './track.js';
+import {setTrackState,setPreviewSize,noteTrackInput,trackReady} from './track.js';
 import {audio} from './audio.js';
+import {VISUAL_IDLE_MS} from './race-rules.js';
 const $=id=>document.getElementById(id),game=document.querySelector('.game');
 const profile=getProfile();
 $('playerUsername').textContent=profile?.username||'Rider';
@@ -44,7 +45,7 @@ events.addEventListener('state',e=>{
     if(me.index>index){index=me.index;draw();}
     if(me.errors>errors){$('typingPanel').classList.remove('mistake');void $('typingPanel').offsetWidth;$('typingPanel').classList.add('mistake');}
     $('raceStatus').textContent=me.blocked?'BRAKED — FIX LETTER':me.speed>1?'Racing':'TYPE TO START';
-    $('feedback').textContent=localWrong?'Fix the highlighted letter.':'Keep typing.';if(me.speed>1&&!me.blocked)audio.hoof(me.speed);
+    $('feedback').textContent=localWrong?'Fix the highlighted letter.':'Keep typing.';if(me.speed>1&&!me.blocked&&performance.now()-lastKeyAt<VISUAL_IDLE_MS)audio.hoof(me.speed);
   }
   errors=me.errors;
   if(state.status==='finished'&&status!=='finished')finish(me);
@@ -75,7 +76,7 @@ $('leaveBtn').addEventListener('click',quit);
 $('againBtn').addEventListener('click',()=>{$('result').close();start();});
 $('lobbyBtn').addEventListener('click',()=>{$('result').close();reset();});
 $('result').addEventListener('close',()=>{if(status==='finished')reset();});
-function key(char){if(status!=='racing')return;lastKeyAt=performance.now();if(char==='\b'){draw();}else if(char===text[index%text.length]){index++;localWrong=false;draw();audio.effect(char===' '?'word':'key',index);if(index%15===0)audio.effect('combo');}else{localWrong=true;draw();audio.effect('wrong');}events.key(char);}
+function key(char){if(status!=='racing')return;lastKeyAt=performance.now();if(char==='\b'){draw();}else if(char===text[index%text.length]){noteTrackInput(true);index++;localWrong=false;draw();audio.effect(char===' '?'word':'key',index);if(index%15===0)audio.effect('combo');}else{noteTrackInput(false);localWrong=true;draw();audio.effect('wrong');}events.key(char);}
 $('typeInput').addEventListener('beforeinput',e=>{if(e.isComposing)return;if(e.inputType==='insertText'&&e.data){e.preventDefault();for(const c of e.data)key(c);}else if(e.inputType.startsWith('insert'))e.preventDefault();});
 $('typeInput').addEventListener('input',e=>{if(e.target.value&&status==='racing'){for(const c of e.target.value)key(c);}e.target.value='';});
 $('typeInput').addEventListener('keydown',e=>{if(e.key==='Backspace'){e.preventDefault();key('\b');}});

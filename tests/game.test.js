@@ -14,10 +14,16 @@ test('a single short word gives a visible run, then brakes without more input',(
 });
 test('beginner pace covers ground while increasingly fast typing still earns a clear advantage',()=>{
   const beginner=simulate(15),steady=simulate(40),fast=simulate(90);
-  assert.ok(beginner.distance>800);assert.ok(steady.distance>beginner.distance*1.4);assert.ok(fast.distance>steady.distance*1.3);
+  assert.ok(beginner.distance>650);assert.ok(steady.distance>beginner.distance*1.4);assert.ok(fast.distance>steady.distance*1.3);
 });
 test('CPUs can beat a slow typist, and a fast typist can beat CPUs',()=>{const slow=simulate(25),cpu=simulate(70),fast=simulate(100);assert.equal(rankRiders([slow,cpu])[0],cpu);assert.equal(rankRiders([fast,cpu])[0],fast);assert.ok(cpu.distance>slow.distance);assert.ok(fast.distance>cpu.distance);});
 test('the typing stream wraps endlessly without a sentence gap',()=>{const r=makeRider('a','A');for(let i=0;i<30;i++)typeKey(r,'abc '[i%4],'abc ',i*100);assert.equal(r.correct,30);assert.equal(r.errors,0);assert.equal(r.index,30);assert.ok(!raceText('easy').includes('\n'));});
 test('a horse never moves before the first correct letter',()=>{const r=makeRider('a','A');for(let now=0;now<10000;now+=25)advanceRider(r,.025,now);assert.equal(r.speed,0);assert.equal(r.distance,0);});
+test('server distance stops by 450ms after the last key and stays fixed until typing resumes',()=>{
+  const r=makeRider('a','A');for(let now=0;now<=1000;now+=25){if(now%100===0)typeKey(r,'a','a',now);advanceRider(r,.025,now);}
+  for(let now=1025;now<=1450;now+=25)advanceRider(r,.025,now);assert.equal(r.speed,0);const distance=r.distance;
+  for(let now=1475;now<=3000;now+=25)advanceRider(r,.025,now);assert.equal(r.distance,distance);
+  typeKey(r,'a','a',3025);advanceRider(r,.025,3025);assert.ok(r.distance>distance);
+});
 test('stopping typing brakes to a complete stop; typing restarts movement',()=>{const r=makeRider('a','A');for(let now=0;now<1500;now+=25){if(now%150===0)typeKey(r,'a','a',now);advanceRider(r,.025,now);}assert.ok(r.speed>30);for(let now=1500;now<3000;now+=25)advanceRider(r,.025,now);assert.equal(r.speed,0);const stopped=r.distance;for(let now=3000;now<4000;now+=25)advanceRider(r,.025,now);assert.equal(r.distance,stopped);typeKey(r,'a','a',4000);advanceRider(r,.1,4050);assert.ok(r.speed>0);assert.ok(r.distance>stopped);});
 test('an error locks only that horse until a correct character is typed',()=>{const a=makeRider('a','A'),b=makeRider('b','B');for(let now=0;now<1200;now+=100){typeKey(a,'a','a',now);typeKey(b,'a','a',now);advanceRider(a,.1,now);advanceRider(b,.1,now);}typeKey(a,'x','a',1200);const stopped=a.distance,other=b.distance;typeKey(a,'\b','a',1250);for(let now=1200;now<2000;now+=100){typeKey(b,'a','a',now);advanceRider(a,.1,now);advanceRider(b,.1,now);}assert.equal(a.distance,stopped);assert.equal(a.speed,0);assert.equal(a.blocked,true);assert.ok(b.distance>other);typeKey(a,'a','a',2000);advanceRider(a,.1,2050);assert.equal(a.blocked,false);assert.ok(a.distance>stopped);});
