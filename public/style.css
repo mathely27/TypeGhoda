@@ -41,3 +41,32 @@
 
 /* A compact race HUD: elapsed time and typing speed only. */
 .hud{justify-content:space-between}.hud .clock span{display:block;font-size:10px}.stat span small{display:block;font-size:8px;margin-top:3px}.clock b{min-width:90px}.camera-controls button{width:42px;height:38px;padding:8px}.camera-controls button svg{display:block;width:20px;height:20px}.friends-button{min-width:40px}.result-row.podium{border-left:3px solid var(--yellow)}
+
+/* Day/night controls keep the same pixel fonts and compact game header. */
+:root{color-scheme:dark}
+.theme-button{display:grid;place-items:center;width:43px;height:43px;padding:9px;flex-shrink:0;color:var(--yellow)}
+.theme-button svg{grid-area:1/1;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square;stroke-linejoin:miter}
+.theme-button .theme-sun{display:none}
+[data-theme=dark] .theme-button .theme-moon{display:none}
+[data-theme=dark] .theme-button .theme-sun{display:block}
+.login-theme{position:absolute;top:max(20px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));z-index:3}
+[data-theme=dark] body{background-color:#080e18;background-image:linear-gradient(45deg,#101b2b 25%,transparent 25%),linear-gradient(-45deg,#101b2b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#101b2b 75%),linear-gradient(-45deg,transparent 75%,#101b2b 75%)}
+[data-theme=dark] .world{border-color:#050b14;background:#101e36;box-shadow:0 5px #030812}
+[data-theme=dark] .track-wrap{background:#101e36}
+[data-theme=dark] .hud{background:#142438;border-bottom-color:#080f1d;box-shadow:inset 0 3px #344b65}
+[data-theme=dark] .typing{background:#142438;box-shadow:inset 0 3px #344b65,0 4px #030812}
+[data-theme=dark] :is(dialog,.login-card){background:#142438;border-color:#080f1d;box-shadow:inset 0 4px #344b65,7px 8px #0006}
+[data-theme=dark] dialog::backdrop{background:#030812c9}
+[data-theme=dark] :is(#typeInput,.login-card input,.add-friend input){background:#0b1929;border-color:#050d18;box-shadow:inset 0 2px #060f1c}
+[data-theme=dark] :is(.music-button,.theme-button){background:#263b54;border-color:#080f1d;box-shadow:inset 0 3px #526b86,inset 0 -4px #17273b,3px 3px #030812}
+[data-theme=dark] .camera-controls button{background:#152c35;border-color:#0a1b23;box-shadow:inset 0 2px #456773,inset 0 -3px #0d2029,2px 3px #03081280}
+[data-theme=dark] :is(.party-bar,.party-card){background:#182f2a}
+[data-theme=dark] #toast{background:#0b1929}
+[data-theme=dark] .login-scene{background:linear-gradient(#101e36,#233b50 68%)}
+[data-theme=dark] .login-sun{background:#e0e8ff;box-shadow:inset -15px -4px #a2b5dc,0 0 0 12px #d1d9ff12}
+[data-theme=dark] .login-hills{background:#284b3d}
+[data-theme=dark] .login-ground{background-color:#244833;border-color:#3b6246;background-image:repeating-linear-gradient(0deg,transparent 0 27px,#1e3c2e 27px 29px),repeating-linear-gradient(90deg,transparent 0 57px,#31573e 57px 60px)}
+[data-theme=dark] .login-track{background-color:#635a4c;border-top-color:#95836a;border-bottom-color:#423e38;background-image:repeating-linear-gradient(0deg,transparent 0 23px,#a08a6929 23px 25px)}
+[data-theme=dark] .login-cloud{background:#435572;box-shadow:20px -15px #435572,38px 9px #34465f}
+@media(max-width:600px){.theme-button{width:38px;height:38px;padding:7px}.theme-button svg{width:21px;height:21px}.game header{flex-wrap:wrap;row-gap:12px}.player-controls{margin-left:auto}.login-scene{padding-top:76px}}
+@media(max-width:390px){.theme-button{width:35px;height:35px}}

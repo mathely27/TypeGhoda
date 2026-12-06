@@ -5,10 +5,11 @@ import {bakeStatic} from './scenery-batch.js';
 import {OrbitControls} from './vendor/controls/OrbitControls.js';
 import {PlayerMotion,COURSE_LENGTH} from './horse-motion.js';
 import {createRaceDay} from './race-day.js';
+import {applySceneTheme} from './scene-theme.js';
 const canvas=document.querySelector('#track');
 const colors=[0x9bea50,0x4de1ff,0xff6b73,0xffd354,0xc599ff,0xff9c58,0x6e93ff,0xf58cd3];
 let state=null,myId='',previewSize=4,riders=[],template,clips=[],lastTime=0,phase=0,lastRoom='';
-let renderer,scene,camera,trackGroup,dust,finish,environment,orbit,sun,raceDay;
+let renderer,scene,camera,trackGroup,dust,finish,environment,orbit,sun,skyLight,raceDay;
 let fieldView=false,manualCamera=false,followPoint=new THREE.Vector3(0,1.65,.7);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const materials=new Map();
@@ -71,7 +72,8 @@ function tree(x,z,n){const group=new THREE.Group();environment.add(group);group.
 function init(){
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
   scene=new THREE.Scene();scene.background=new THREE.Color(0x9ed8e8);scene.fog=new THREE.Fog(0xafdce4,120,440);camera=new THREE.PerspectiveCamera(43,1,.1,COURSE_LENGTH*2);
-  scene.add(new THREE.HemisphereLight(0xf0faff,0x52713b,2.5));sun=new THREE.DirectionalLight(0xffefd2,3.2);sun.position.set(-30,55,-20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-35,right:35,top:100,bottom:-25,near:1,far:180});sun.shadow.bias=-.001;scene.add(sun);
+  skyLight=new THREE.HemisphereLight(0xf0faff,0x52713b,2.5);scene.add(skyLight);sun=new THREE.DirectionalLight(0xffefd2,3.2);sun.position.set(-30,55,-20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-35,right:35,top:100,bottom:-25,near:1,far:180});sun.shadow.bias=-.001;scene.add(sun);
+  const theme=()=>applySceneTheme({scene,renderer,skyLight,sun},document.documentElement.dataset.theme==='dark');theme();window.addEventListener('themechange',theme);
   environment=new THREE.Group();scene.add(environment);
   box(700,.3,COURSE_LENGTH+400,0x65a44a,0,-.4,COURSE_LENGTH/2,environment);
   // Leave a clear corridor for the close camera beside the widest race field.
