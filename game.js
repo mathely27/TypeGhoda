@@ -78,12 +78,12 @@ export function typeKey(rider,char,text,now){
 }
 export function advanceRider(rider,dt,now){
   rider.recent=rider.recent.filter(t=>now-t<2200);
-  // There is no base speed. Only correct, recent input can move a horse.
+  // Correct input unlocks an arcade pace even for beginners; silence still brakes to zero.
   const window=Math.min(2.2,Math.max(.6,(now-(rider.firstInput??now))/1000));
   const wpm=rider.recent.length/window*12;
   const silence=rider.firstInput===null?Infinity:now-rider.lastInput;
   const activity=Math.max(0,Math.min(1,(700-silence)/450));
-  const target=rider.blocked?0:Math.min(180,wpm*1.05*(1+Math.min(rider.streak,40)/80))*activity;
+  const target=rider.blocked||!rider.recent.length?0:Math.min(240,(38+wpm*.95)*(1+Math.min(rider.streak,40)/80))*activity;
   rider.speed+=(target-rider.speed)*Math.min(1,dt*(rider.blocked?18:10));
   if(rider.firstInput===null||silence>=900||rider.speed<.25&&target===0)rider.speed=0;
   // A wrong letter locks this racer in place; braking is visible in the animation.

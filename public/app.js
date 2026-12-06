@@ -3,6 +3,7 @@ import {mountFriends} from './friends.js';
 import {getProfile,leaveGame,refreshProfile} from './profile.js';
 import {setTrackState,setPreviewSize,trackReady} from './track.js';
 import {audio} from './audio.js';
+import {WORLD_SCALE} from './horse-motion.js';
 const $=id=>document.getElementById(id),game=document.querySelector('.game');
 const profile=getProfile();
 $('playerUsername').textContent=profile?.username||'Rider';
@@ -39,7 +40,7 @@ events.addEventListener('state',e=>{
   if(!['countdown','racing','finished'].includes(status))return;
   state=JSON.parse(e.data);setTrackState(state,id);const me=state.riders.find(r=>r.id===id);if(!me)return;
   if($('racers').children.length!==state.riders.length||!$('racers').querySelector(`[data-id="${id}"]`))makeStandings(state.riders);
-  state.riders.forEach((r,n)=>{const chip=$('racers').children[n];if(chip){chip.querySelector('b').textContent=r.rank;chip.classList.toggle('leader',r.rank===1);chip.querySelector('span').textContent=r.id===id?'YOU':r.name||'Rider';const leader=Math.max(...state.riders.map(v=>v.distance));const gap=Math.round((leader-r.distance)*.22);chip.querySelector('.racer-gap').textContent=r.rank===1?'LEAD':gap?'−'+gap:'EVEN';chip.classList.toggle('stopped',r.speed===0||r.blocked);}});
+  state.riders.forEach((r,n)=>{const chip=$('racers').children[n];if(chip){chip.querySelector('b').textContent=r.rank;chip.classList.toggle('leader',r.rank===1);chip.querySelector('span').textContent=r.id===id?'YOU':r.name||'Rider';const leader=Math.max(...state.riders.map(v=>v.distance));const gap=Math.round((leader-r.distance)*WORLD_SCALE);chip.querySelector('.racer-gap').textContent=r.rank===1?'LEAD':gap?'−'+gap:'EVEN';chip.classList.toggle('stopped',r.speed===0||r.blocked);}});
   if(state.status==='countdown'){const count=Math.max(1,Math.ceil((state.start-state.serverNow)/1000));$('countdown').textContent=count;if(count!==lastCount){audio.effect('count');lastCount=count;}}
   if(state.status==='racing'&&status!=='racing'){status='racing';$('countdown').hidden=true;$('idleText').hidden=true;$('typingPanel').hidden=false;$('typeInput').disabled=false;$('typeInput').focus({preventScroll:true});$('raceStatus').textContent='FULL GALLOP';$('placeBadge').hidden=false;$('fieldSize').textContent='/ '+state.size;lastKeyAt=typingStarted=performance.now();ribbonX=$('textWindow').clientWidth;draw();audio.effect('go');}
   $('wpm').textContent=me.wpm;$('accuracy').textContent=me.accuracy+'%';$('streak').textContent='×'+me.streak;$('place').textContent=me.rank;$('timeLeft').textContent=state.remaining.toFixed(1);$('timeLeft').classList.toggle('danger',state.remaining<=3&&status==='racing');

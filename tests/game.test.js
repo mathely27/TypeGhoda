@@ -6,6 +6,16 @@ test('a correct streak accelerates faster than the same rate without a combo',()
 test('each race has 30 seconds of typing after a 2-second countdown',()=>{assert.equal(RACE_DURATION_MS,30000);assert.equal(COUNTDOWN_MS+RACE_DURATION_MS,32000);});
 test('difficulty targets match the requested speeds',()=>{assert.equal(LEVELS.easy.minWpm,40);assert.equal(LEVELS.easy.maxWpm,65);assert.equal(LEVELS.medium.wpm,60);assert.equal(LEVELS.hard.wpm,70);});
 function simulate(wpm){const r=makeRider(String(wpm),'Rider'),text=raceText('easy');let keyAt=0;for(let now=0;now<RACE_DURATION_MS;now+=25){while(now>=keyAt){typeKey(r,text[r.index%text.length],text,now);keyAt+=60000/(wpm*5);}advanceRider(r,.025,now);}return r;}
+test('a single short word gives a visible run, then brakes without more input',()=>{
+  const r=makeRider('a','A');let peak=0;
+  for(let now=0;now<2500;now+=25){if(now<=600&&now%200===0)typeKey(r,'a','a',now);advanceRider(r,.025,now);peak=Math.max(peak,r.speed);}
+  assert.ok(peak>65);assert.ok(r.distance>50);assert.equal(r.speed,0);
+  const stopped=r.distance;advanceRider(r,.025,3000);assert.equal(r.distance,stopped);
+});
+test('beginner pace covers ground while increasingly fast typing still earns a clear advantage',()=>{
+  const beginner=simulate(15),steady=simulate(40),fast=simulate(90);
+  assert.ok(beginner.distance>800);assert.ok(steady.distance>beginner.distance*1.4);assert.ok(fast.distance>steady.distance*1.3);
+});
 test('CPUs can beat a slow typist, and a fast typist can beat CPUs',()=>{const slow=simulate(25),cpu=simulate(70),fast=simulate(100);assert.equal(rankRiders([slow,cpu])[0],cpu);assert.equal(rankRiders([fast,cpu])[0],fast);assert.ok(cpu.distance>slow.distance);assert.ok(fast.distance>cpu.distance);});
 test('the typing stream wraps endlessly without a sentence gap',()=>{const r=makeRider('a','A');for(let i=0;i<30;i++)typeKey(r,'abc '[i%4],'abc ',i*100);assert.equal(r.correct,30);assert.equal(r.errors,0);assert.equal(r.index,30);assert.ok(!raceText('easy').includes('\n'));});
 test('a horse never moves before the first correct letter',()=>{const r=makeRider('a','A');for(let now=0;now<10000;now+=25)advanceRider(r,.025,now);assert.equal(r.speed,0);assert.equal(r.distance,0);});

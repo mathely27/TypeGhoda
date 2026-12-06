@@ -38,10 +38,12 @@ Choose FRIENDS or CPU, 2/3/4/8 racers, and a difficulty. A race has a 2-second c
 There is **no automatic movement**:
 
 - A horse starts stationary and accelerates only through correct typing.
+- Even a few correct letters earn a beginner-friendly pace; faster typing and combos still earn more speed. The longer paddock accommodates the higher pace throughout the 30-second race.
 - Correct consecutive letters build a speed boost.
 - When typing stops, speed falls to zero within 0.9 seconds of the last input.
 - A wrong character immediately locks that horse's position and triggers a short braking animation. It remains stopped until the correct highlighted character is typed. Backspace does not bypass the error lock.
 - Each rival moves according to its own input, errors, pace, and combo. The 3D positions use actual race distance, not elapsed-time animation. Larger spatial gaps and gap values in the standings make the differences visible.
+- Buffered race snapshots smooth movement between updates, including delayed packets. Walk and Gallop blend with visible travel so leg cycles continue smoothly through acceleration and braking.
 
 Each race shuffles a fresh passage from a difficulty-specific sentence bank. All players in a room receive the same passage, with enough text for a full 30-second race. The endless text ribbon slides from right to left as you type. Type the gold character; red means you must fix the current character. Copy/paste is disabled. The racer who has traveled farthest when the 30-second timer ends wins. The long course is scenery for a timed sprint, so crossing its far end is not required.
 
@@ -84,7 +86,7 @@ For a local test, sign in to two accounts using separate browser profiles/privat
 
 ## Assets and development
 
-The horse is Quaternius's CC0 animated model with its Gallop and Idle clips. The jockey meshes, riding motion, 3D course and scenery, music, and effects are project code. Model provenance and license links are in `public/assets/CREDITS.md`; Three.js's MIT license is in `public/vendor/THREE-LICENSE.txt`.
+The horse is Quaternius's CC0 animated model with its Walk, Gallop and Idle clips. The jockey meshes, riding motion, 3D course and scenery, music, and effects are project code. Model provenance and license links are in `public/assets/CREDITS.md`; Three.js's MIT license is in `public/vendor/THREE-LICENSE.txt`.
 
 `npm run dev` runs the server in watch mode. `npm test` checks typing physics, stationary and idle states, error locks and recovery, independent competition, difficulty targets, shared friend races, CPU fill, disconnect substitution, the exact 30-second finish, password verification, persisted sessions, unknown-player rejection, authenticated API access, persistent friendships, friend-request responses, presence, party invitations, invite expiry, host transfer, and shared friend races.
 
