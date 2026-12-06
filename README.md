@@ -1,1 +1,1 @@
-<h1 style="color: #22c55e;">TypeGhoda</h1>is a typing game where you race horses with friends or the computer. Type correctly to make your horse run faster, while mistakes slow it down. Each race lasts 30 seconds, with 3D horses, music, and sound effects.
+<h1 style="color: blue;">TypeGhoda</h1>is a typing game where you race horses with friends or the computer. Type correctly to make your horse run faster, while mistakes slow it down. Each race lasts 30 seconds, with 3D horses, music, and sound effects.
