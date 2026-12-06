@@ -38,7 +38,7 @@ export class GameConnection extends EventTarget{
   }
   async post(action,data={}){
     if(action==='profile')this.ready3d=this.ready3d||data.ready===true;
-    if(action==='cancel'){await this.flush();const result=await this.request(action,{...data,room:this.room});this.room=null;this.finished=true;clearTimeout(this.raceTimer);return result;}
+    if(action==='cancel'){const result=await this.request(action,{...data,room:this.room});this.room=null;this.finished=true;this.pending=[];clearTimeout(this.flushTimer);clearTimeout(this.raceTimer);return result;}
     const socialAction=action.startsWith('friends/')||action.startsWith('party/');
     if(!socialAction){const result=await this.request(action,data);this.ingest(result);return result;}
     const epoch=++this.socialEpoch;this.socialMutations++;
@@ -62,7 +62,22 @@ export class GameConnection extends EventTarget{
     if(this.sending){await this.sending;if(this.pending.length)return this.flush();return;}
     if(!this.pending.length||!this.room||this.finished)return;
     const room=this.room,events=this.pending.slice(0,100);
-    this.sending=(async()=>{try{const result=await this.request('key',{room,events});if(this.room!==room)return;this.pending=this.pending.filter(e=>e.seq>result.ack);if(result.ended)this.pending=[];}catch(e){if(e.status===400){this.pending=[];this.emit('notice',{message:'Typing connection paused. Return to the paddock and retry.'});}else if(e.status!==401)this.emit('notice',{message:e.message});throw e;}finally{this.sending=null;if(this.pending.length&&!this.closed&&!this.finished)this.flushTimer=setTimeout(()=>{this.flushTimer=null;this.flush().catch(()=>{});},120);}})();
+    this.sending=(async()=>{
+      try{
+        const result=await this.request('key',{room,events});if(this.room!==room||this.closed)return;
+        if(!Number.isSafeInteger(result.ack)||result.ack<0||result.ack>this.seq)throw new Error('Typing update not confirmed. Retrying…');
+        this.pending=this.pending.filter(e=>e.seq>result.ack);this.typingError='';if(result.ended)this.pending=[];
+      }catch(e){
+        if(this.room!==room||this.closed||this.finished)return;
+        const message=e.status===400?'Syncing typing…':e.message;
+        if(e.status!==401&&message!==this.typingError){this.typingError=message;this.emit('notice',{message});}
+        // Keep the original sequence numbers until the server confirms them.
+        throw e;
+      }finally{
+        this.sending=null;
+        if(this.pending.length&&!this.closed&&!this.finished)this.flushTimer=setTimeout(()=>{this.flushTimer=null;this.flush().catch(()=>{});},120);
+      }
+    })();
     return this.sending;
   }
   async pollRace(){

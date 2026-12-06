@@ -49,18 +49,25 @@ export function raceSnapshot(room,now=Date.now()){
   return {room:room.id,status:finished?'finished':now<room.start?'countdown':'racing',start:room.start,serverNow:now,duration,finishDistance:room.finishDistance,elapsed,remaining:duration===null?null:Math.max(0,duration/1000-elapsed),winner:finished?ranks[0].id:null,podium,loser:finished?ranks.at(-1).id:null,size:room.size,riders:list.map(r=>({...riderView(r,elapsed),rank:ranks.indexOf(r)+1}))};
 }
 export function appendInputs(room,id,events,now=Date.now()){
-  const list=room.inputs[id]||[],duration=raceDuration(room),end=duration===null?Infinity:room.start+duration;
+  const list=[...(room.inputs[id]||[])],duration=raceDuration(room),end=duration===null?Infinity:room.start+duration;
   if(room.result||room.finalized)throw new Error('This race has ended.');
   if(!Array.isArray(events)||events.length>100)throw new Error('Invalid typing batch.');
-  let seq=list.at(-1)?.seq||0;
+  let seq=list.at(-1)?.seq||0;const fresh=[];
   for(const event of events){
     if(!Number.isSafeInteger(event.seq)||event.seq<1||typeof event.char!=='string'||[...event.char].length!==1||!Number.isFinite(event.at))throw new Error('Invalid typing input.');
     if(event.seq<=seq)continue; // A lost response can safely be retried without duplicating keystrokes.
     if(event.seq!==seq+1)throw new Error('Typing input out of order. Please retry.');
-    if(now<room.start||event.at<room.start||event.at>=end||now-event.at>3000||event.at>now+200)throw new Error('Typing input expired.');
-    if(room.cancelled[id]!==undefined)throw new Error('This rider has left the race.');
-    const at=Math.max(list.at(-1)?.at||room.start,Math.min(now,event.at));
-    list.push({seq:event.seq,char:event.char,at});seq=event.seq;
+    fresh.push(event);seq=event.seq;
+  }
+  if(!fresh.length)return seq;
+  if(now<room.start||now>=end)throw new Error('Typing input expired.');
+  if(room.cancelled[id]!==undefined)throw new Error('This rider has left the race.');
+  // Slow requests and clock corrections must not delete letters or break sequencing.
+  // Move an out-of-window batch together, preserving its typing rhythm within server bounds.
+  const latest=fresh.at(-1).at,shift=latest<now-3000||latest>now?now-latest:0;
+  for(const event of fresh){
+    const at=Math.max(room.start,now-3000,list.at(-1)?.at||room.start,Math.min(now,event.at+shift));
+    list.push({seq:event.seq,char:event.char,at});
   }
   room.inputs[id]=list;return seq;
 }

@@ -2,6 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRace,raceSnapshot,appendInputs,raceDuration,raceInfo} from '../race.js';
 const player={id:'a',userId:'user-a',name:'Alice',sessionHash:'private'};
+test('delayed typing batches and clock skew preserve letters instead of permanently breaking sync',()=>{
+  for(const skew of [-6000,8000]){
+    const room=createRace([player,{...player,id:'b',userId:'user-b'}],'easy',2,1000),now=room.start+15000;
+    const events=Array.from({length:8},(_,i)=>({seq:i+1,char:room.text[i],at:now+skew+i*100})),original=JSON.stringify(events);
+    assert.equal(appendInputs(room,'a',events,now),8);assert.equal(JSON.stringify(events),original);
+    assert.ok(room.inputs.a.every(e=>e.at>=now-3000&&e.at<=now));assert.equal(room.inputs.a.at(-1).at-room.inputs.a[0].at,700);
+    const rider=raceSnapshot(room,now+25).riders.find(r=>r.id==='a');assert.equal(rider.correct,8);assert.equal(rider.blocked,false);assert.ok(rider.speed>0);assert.ok(rider.distance>0);
+    const stored=JSON.stringify(room.inputs.a);assert.equal(appendInputs(room,'a',events,now+10000),8);assert.equal(JSON.stringify(room.inputs.a),stored);
+  }
+});
+test('a malformed batch never partly mutates already accepted input',()=>{
+  const room=createRace([player],'easy',2,1000),at=room.start+100;
+  appendInputs(room,'a',[{seq:1,char:room.text[0],at}],at);const original=JSON.stringify(room.inputs);
+  assert.throws(()=>appendInputs(room,'a',[{seq:2,char:room.text[1],at:at+100},{seq:4,char:room.text[2],at:at+200}],at+200),/order/);
+  assert.equal(JSON.stringify(room.inputs),original);
+});
 test('race replay is deterministic and freezes at the first finish-line crossing',()=>{
   const room=createRace([player],'hard',8,1000),original=JSON.stringify(room);
   assert.deepEqual(raceSnapshot(room,10000),raceSnapshot(JSON.parse(original),10000));assert.equal(JSON.stringify(room),original);

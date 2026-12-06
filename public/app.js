@@ -70,7 +70,7 @@ async function start(){
   catch(e){if(status==='joining'){if(withParty){status='idle';lock(false);readyButton();}else reset();}friends.refresh();friends.error(e.message);toast(e.message);}
 }
 $('startBtn').addEventListener('click',start);
-async function quit(){try{await events.flush().catch(()=>{});await post('cancel');reset();}catch(e){toast(e.message);}}
+async function quit(){try{await post('cancel');reset();}catch(e){toast(e.message);}}
 $('leaveBtn').addEventListener('click',quit);
 $('againBtn').addEventListener('click',()=>{$('result').close();start();});
 $('lobbyBtn').addEventListener('click',()=>{$('result').close();reset();});

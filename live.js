@@ -93,11 +93,13 @@ export class LiveGame{
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value,now=Date.now();
       if(room.result||room.finalized)return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
-      // Even without a recent polling response, input cannot extend a completed race.
       const earliestFinish=room.finishDistance?room.start+room.finishDistance/240*1000:room.start+raceDuration(room);
-      if(now>=earliestFinish){const snapshot=raceSnapshot(room,now);if(snapshot.status==='finished'){room.result=snapshot;room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;await this.releaseRace(room.id);return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};}}
+      if(raceDuration(room)!==null&&now>=earliestFinish)return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
+      // Include this batch before deciding the winner; it may contain valid delayed input.
       const ack=appendInputs(room,data.id,data.events,now);
-      if(await this.store.compareLive('race:'+room.id,row.version,room))return {ok:true,ack};
+      const snapshot=now>=earliestFinish?raceSnapshot(room,now):null,ended=snapshot?.status==='finished';
+      if(ended){room.result=snapshot;room.finalized=true;}
+      if(await this.store.compareLive('race:'+room.id,row.version,room)){if(ended)await this.releaseRace(room.id);return {ok:true,ack,ended};}
     }fail('Typing sync is busy. Retrying…',409);
   }
   async state(session,data){
