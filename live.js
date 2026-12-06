@@ -3,7 +3,7 @@ import {LEVELS,RACE_SIZES} from './game.js';
 import {createRace,raceInfo,raceSnapshot,raceDuration,ownsRider,appendInputs} from './race.js';
 const fail=(message,status=400)=>{const e=new Error(message);e.status=status;throw e;};
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
-const racing=(client,now)=>Boolean(client.room&&client.roomEnd>now);
+const racing=(client,now)=>Boolean(client.room&&(client.roomEnd===null||client.roomEnd>now));
 // Every operation reconstructs its state from Supabase. No worker affinity is required.
 export class LiveGame{
   constructor(store){this.store=store;}
@@ -30,8 +30,9 @@ export class LiveGame{
     scopedStore.cancelRequest=async(playerId,requestId)=>{await this.store.cancelRequest(playerId,requestId);context.requests=context.requests.filter(r=>!(r.id===requestId&&r.from===playerId));};
     const hub=new SocialHub({clients,store:scopedStore,send:()=>{},isRacing:c=>racing(c,now),prepareClient:c=>{c.room=null;c.roomEnd=0;},startRace:(players,level,size)=>{
       created=createRace(players,level,size,Date.now());
-      racePreviews[created.id]={info:raceInfo(created),expiresAt:created.start+raceDuration(created)+60000};
-      for(const c of players){c.room=created.id;c.roomEnd=created.start+raceDuration(created);}
+      // This expiry only bounds the discovery cache; the race itself has no deadline.
+      racePreviews[created.id]={info:raceInfo(created),expiresAt:created.start+300000};
+      for(const c of players){c.room=created.id;c.roomEnd=null;}
     }});
     hub.parties=new Map((value.parties||[]).map(p=>[p.id,p]));hub.invites=new Map((value.invites||[]).map(i=>[i.id,i]));
     let pruned=false;
@@ -91,7 +92,10 @@ export class LiveGame{
   async keys(session,data){
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value,now=Date.now();
-      if(room.finalized||now>=room.start+raceDuration(room))return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
+      if(room.result||room.finalized)return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};
+      // Even without a recent polling response, input cannot extend a completed race.
+      const earliestFinish=room.finishDistance?room.start+room.finishDistance/240*1000:room.start+raceDuration(room);
+      if(now>=earliestFinish){const snapshot=raceSnapshot(room,now);if(snapshot.status==='finished'){room.result=snapshot;room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;await this.releaseRace(room.id);return {ok:true,ack:room.inputs[data.id]?.at(-1)?.seq||0,ended:true};}}
       const ack=appendInputs(room,data.id,data.events,now);
       if(await this.store.compareLive('race:'+room.id,row.version,room))return {ok:true,ack};
     }fail('Typing sync is busy. Retrying…',409);
@@ -99,16 +103,29 @@ export class LiveGame{
   async state(session,data){
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value,now=Date.now();
-      if(now>=room.start+raceDuration(room)&&!room.finalized){room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;}
-      return {ok:true,state:raceSnapshot(room,now)};
+      const snapshot=raceSnapshot(room,now);
+      if(snapshot.status==='finished'){
+        if(!room.result){room.result=snapshot;room.finalized=true;if(!await this.store.compareLive('race:'+room.id,row.version,room))continue;}
+        await this.releaseRace(room.id);
+      }
+      return {ok:true,state:snapshot};
     }fail('Race sync is busy. Try again.',409);
   }
   async cancelRace(session,data){
     for(let attempt=0;attempt<12;attempt++){
       const row=await this.room(session,data),room=row.value;
-      if(room.finalized||room.cancelled[data.id]!==undefined||Date.now()>=room.start+raceDuration(room))return;
+      if(room.finalized||room.cancelled[data.id]!==undefined)return;
       room.cancelled[data.id]=Date.now();
       if(await this.store.compareLive('race:'+room.id,row.version,room))return;
     }fail('Please try leaving the race again.',409);
+  }
+  async releaseRace(roomId){
+    for(let attempt=0;attempt<12;attempt++){
+      const row=await this.store.getLive('lobby'),value=row.value;if(!value)return;
+      const clients=value.clients||[];if(!clients.some(c=>c.room===roomId))return;
+      for(const client of clients)if(client.room===roomId){client.room=null;client.roomEnd=0;}
+      if(value.racePreviews?.[roomId])value.racePreviews[roomId].expiresAt=Date.now()+60000;
+      if(await this.store.compareLive('lobby',row.version,value))return;
+    }fail('Saving the race result. Retrying…',409);
   }
 }

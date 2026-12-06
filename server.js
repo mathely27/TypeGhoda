@@ -41,5 +41,5 @@ const handler=createHandler();
 export default handler;
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const server=http.createServer(handler);
-  server.listen(Number(process.env.PORT)||3000,process.env.HOST||'0.0.0.0',()=>console.log(`Gallop Type is running at http://localhost:${server.address().port}`));
+  server.listen(Number(process.env.PORT)||3000,process.env.HOST||'0.0.0.0',()=>console.log(`Type Goda is running at http://localhost:${server.address().port}`));
 }

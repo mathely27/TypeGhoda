@@ -45,7 +45,7 @@ test('starting a race gives immediate feedback, shares duplicate clicks and uses
   game.pollRace=()=>{};const seen=[];
   for(const name of ['starting','race','state'])game.addEventListener(name,e=>seen.push({name,data:JSON.parse(e.data)}));
   const first=game.startRace('party/start'),duplicate=game.startRace('party/start');assert.equal(first,duplicate);assert.equal(startCalls,1);assert.deepEqual(seen,[{name:'starting',data:{active:true}}]);
-  finishStart(response({social,race:{room:'race',start:Date.now()+2000},state:{status:'countdown',remaining:30}}));await first;
+  finishStart(response({social,race:{room:'race',start:Date.now()+2000},state:{status:'countdown',remaining:null}}));await first;
   assert.deepEqual(seen.map(e=>e.name),['starting','race','state','starting']);assert.equal(seen.at(-1).data.active,false);assert.equal(game.startingRace,null);
 });
 

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeRider,typeKey,advanceRider,riderView,raceText,LEVELS,RACE_DURATION_MS,COUNTDOWN_MS,rankRiders} from '../game.js';
+import {makeRider,typeKey,advanceRider,riderView,raceText,LEVELS,FINISH_DISTANCE,COUNTDOWN_MS,rankRiders} from '../game.js';
 test('every mistake immediately slows the horse and resets its combo',()=>{const r=makeRider('a','A');for(let i=0;i<20;i++)typeKey(r,'a','a',i*100);advanceRider(r,.2,2000);const before=r.speed;typeKey(r,'x','a',2100);assert.equal(r.speed,before*.2);assert.equal(r.streak,0);assert.equal(r.index,20);assert.equal(r.errors,1);typeKey(r,'a','a',2200);assert.equal(r.errorAt,-1);assert.equal(riderView(r,60).accuracy,95);});
 test('a correct streak accelerates faster than the same rate without a combo',()=>{const a=makeRider('a','A'),b=makeRider('b','B');for(let i=0;i<30;i++){typeKey(a,'a','a',i*100);typeKey(b,'a','a',i*100);}b.streak=0;advanceRider(a,.2,3000);advanceRider(b,.2,3000);assert.ok(a.speed>b.speed);});
-test('each race has 30 seconds of typing after a 2-second countdown',()=>{assert.equal(RACE_DURATION_MS,30000);assert.equal(COUNTDOWN_MS+RACE_DURATION_MS,32000);});
+test('races have a finish distance and a 2-second starting countdown',()=>{assert.ok(FINISH_DISTANCE>0);assert.equal(COUNTDOWN_MS,2000);});
 test('difficulty targets match the requested speeds',()=>{assert.equal(LEVELS.easy.minWpm,40);assert.equal(LEVELS.easy.maxWpm,65);assert.equal(LEVELS.medium.wpm,60);assert.equal(LEVELS.hard.wpm,70);});
-function simulate(wpm){const r=makeRider(String(wpm),'Rider'),text=raceText('easy');let keyAt=0;for(let now=0;now<RACE_DURATION_MS;now+=25){while(now>=keyAt){typeKey(r,text[r.index%text.length],text,now);keyAt+=60000/(wpm*5);}advanceRider(r,.025,now);}return r;}
+function simulate(wpm){const r=makeRider(String(wpm),'Rider'),text=raceText('easy');let keyAt=0;for(let now=0;now<30000;now+=25){while(now>=keyAt){typeKey(r,text[r.index%text.length],text,now);keyAt+=60000/(wpm*5);}advanceRider(r,.025,now);}return r;}
 test('a single short word gives a visible run, then brakes without more input',()=>{
   const r=makeRider('a','A');let peak=0;
   for(let now=0;now<2500;now+=25){if(now<=600&&now%200===0)typeKey(r,'a','a',now);advanceRider(r,.025,now);peak=Math.max(peak,r.speed);}

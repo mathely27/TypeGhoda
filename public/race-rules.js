@@ -1,0 +1,3 @@
+export const WORLD_SCALE=.25;
+export const COURSE_LENGTH=2200;
+export const FINISH_DISTANCE=(COURSE_LENGTH-100)/WORLD_SCALE;

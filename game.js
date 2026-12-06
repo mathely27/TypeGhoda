@@ -1,4 +1,4 @@
-export const RACE_DURATION_MS = 30000;
+export {FINISH_DISTANCE} from './public/race-rules.js';
 export const COUNTDOWN_MS = 2000;
 export const MATCH_WAIT_MS = 2500;
 export const RACE_SIZES = [2, 3, 4, 8];

@@ -1,5 +1,5 @@
-export const WORLD_SCALE=.25;
-export const COURSE_LENGTH=2200;
+import {WORLD_SCALE} from './race-rules.js';
+export {WORLD_SCALE,COURSE_LENGTH} from './race-rules.js';
 
 // Render between approved race snapshots instead of chasing each new position.
 // A bounded playback clock also prevents a late packet from teleporting a horse.

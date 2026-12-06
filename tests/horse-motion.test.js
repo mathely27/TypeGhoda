@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HorseMotion,WORLD_SCALE,COURSE_LENGTH} from '../public/horse-motion.js';
+import {FINISH_DISTANCE} from '../public/race-rules.js';
 
 test('uneven network snapshots produce continuous forward travel instead of packet-sized jumps',()=>{
   const motion=new HorseMotion(),arrivals=[0,110,260,370,550,680,810,960,1100,1240,1400];let next=0,previous=0,largestStep=0,stalls=0;
@@ -26,6 +27,6 @@ test('animation reaches the final approved distance and settles at every display
     assert.equal(motion.position,100*WORLD_SCALE);assert.equal(motion.speed,0);
   }
 });
-test('the longer paddock accommodates a full 30-second race even at the speed cap',()=>{
-  assert.ok(COURSE_LENGTH>1400);assert.ok(240*30*WORLD_SCALE<COURSE_LENGTH-100);
+test('the race finish distance matches the visible finish line',()=>{
+  assert.ok(COURSE_LENGTH>1400);assert.equal(FINISH_DISTANCE*WORLD_SCALE,COURSE_LENGTH-100);
 });
