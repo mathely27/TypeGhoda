@@ -1,9 +1,9 @@
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
 export async function mockSupabase(){
-  const accounts=new Map(),sessions=new Map(),requests=new Map(),friendships=new Set(),live=new Map();
+  const accounts=new Map(),sessions=new Map(),requests=new Map(),friendships=new Set(),live=new Map(),calls=[];
   const server=http.createServer(async(req,res)=>{
-    const u=new URL(req.url,'http://localhost'),table=u.pathname.replace('/rest/v1/','');let raw='';for await(const part of req)raw+=part;const body=raw?JSON.parse(raw):{};
+    const u=new URL(req.url,'http://localhost'),table=u.pathname.replace('/rest/v1/','');calls.push({table,method:req.method});let raw='';for await(const part of req)raw+=part;const body=raw?JSON.parse(raw):{};
     const json=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(data===undefined?'':JSON.stringify(data));};
     const eq=key=>u.searchParams.get(key)?.replace(/^eq\./,'');
     if(table==='game_live_state'){
@@ -43,5 +43,5 @@ export async function mockSupabase(){
     return json(404,{code:'PGRST205'});
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  return {url:`http://127.0.0.1:${server.address().port}`,accounts,sessions,requests,friendships,live,close:()=>new Promise(resolve=>server.close(resolve))};
+  return {url:`http://127.0.0.1:${server.address().port}`,accounts,sessions,requests,friendships,live,calls,close:()=>new Promise(resolve=>server.close(resolve))};
 }

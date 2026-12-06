@@ -38,3 +38,20 @@ test('parallel friend responses reconcile once without restoring either handled 
   pending.one(response({social:{...social,incoming:[{id:'two'}]}}));await first;await game.polling;
   assert.equal(seen.at(-1)?.incoming.length||0,0);assert.equal(requests.filter(url=>url.endsWith('/sync')).length,1);
 });
+
+test('starting a race gives immediate feedback, shares duplicate clicks and uses the initial snapshot',async t=>{
+  let finishStart,startCalls=0;
+  const game=await connected(t,async url=>{if(url.endsWith('/party/start')){startCalls++;return new Promise(resolve=>{finishStart=resolve;});}return response({social});});
+  game.pollRace=()=>{};const seen=[];
+  for(const name of ['starting','race','state'])game.addEventListener(name,e=>seen.push({name,data:JSON.parse(e.data)}));
+  const first=game.startRace('party/start'),duplicate=game.startRace('party/start');assert.equal(first,duplicate);assert.equal(startCalls,1);assert.deepEqual(seen,[{name:'starting',data:{active:true}}]);
+  finishStart(response({social,race:{room:'race',start:Date.now()+2000},state:{status:'countdown',remaining:30}}));await first;
+  assert.deepEqual(seen.map(e=>e.name),['starting','race','state','starting']);assert.equal(seen.at(-1).data.active,false);assert.equal(game.startingRace,null);
+});
+
+test('a failed race start clears the pending state so the host can retry',async t=>{
+  let fail=true;
+  const game=await connected(t,async url=>{if(url.endsWith('/party/start')&&fail){fail=false;return {ok:false,status:400,json:async()=>({error:'A friend is still loading.'})};}return response({social});});
+  const activity=[];game.addEventListener('starting',e=>activity.push(JSON.parse(e.data).active));
+  await assert.rejects(game.startRace('party/start'),/still loading/);assert.equal(game.startingRace,null);await game.startRace('party/start');assert.deepEqual(activity,[true,false,true,false]);
+});

@@ -10,6 +10,7 @@ export class LiveGame{
   async hub(context,session,now,username){
     const value=context.lobby.value||{},clients=new Map((value.clients||[]).map(c=>[c.id,{...c}]));
     const closed=Object.fromEntries(Object.entries(value.closed||{}).filter(([,at])=>at>now-60000));
+    const racePreviews=Object.fromEntries(Object.entries(value.racePreviews||{}).filter(([,entry])=>entry.expiresAt>now));
     let created=null;
     const scopedStore={loadSocial:async()=>{
       if(username&&!context.users.some(u=>u.key===username.normalize('NFKC').trim().toLowerCase())){
@@ -28,14 +29,15 @@ export class LiveGame{
     };
     scopedStore.cancelRequest=async(playerId,requestId)=>{await this.store.cancelRequest(playerId,requestId);context.requests=context.requests.filter(r=>!(r.id===requestId&&r.from===playerId));};
     const hub=new SocialHub({clients,store:scopedStore,send:()=>{},isRacing:c=>racing(c,now),prepareClient:c=>{c.room=null;c.roomEnd=0;},startRace:(players,level,size)=>{
-      created=createRace(players,level,size,now);
+      created=createRace(players,level,size,Date.now());
+      racePreviews[created.id]={info:raceInfo(created),expiresAt:created.start+raceDuration(created)+60000};
       for(const c of players){c.room=created.id;c.roomEnd=created.start+raceDuration(created);}
     }});
     hub.parties=new Map((value.parties||[]).map(p=>[p.id,p]));hub.invites=new Map((value.invites||[]).map(i=>[i.id,i]));
     let pruned=false;
     for(const c of clients.values())if(c.lastSeen<now-45000){clients.delete(c.id);hub.disconnect(c);pruned=true;}
     hub.expire();await hub.load();
-    return {hub,clients,closed,pruned,get race(){return created;},value:()=>({closed,clients:[...clients.values()],parties:[...hub.parties.values()],invites:[...hub.invites.values()]})};
+    return {hub,clients,closed,racePreviews,pruned,get race(){return created;},value:()=>({closed,racePreviews,clients:[...clients.values()],parties:[...hub.parties.values()],invites:[...hub.invites.values()]})};
   }
   async lobby(session,data,action='sync'){
     if(!validId(data.id))fail('Reload the game to connect.',400);
@@ -43,7 +45,7 @@ export class LiveGame{
     if(['cancel','disconnect'].includes(action)&&data.room)await this.cancelRace(session,data);
     const friendAction=action.startsWith('friends/');
     for(let attempt=0;attempt<12;attempt++){
-      const now=Date.now(),context=await this.store.liveContext(session.user.id),state=await this.hub(context,session,now,action==='friends/request'?data.username:null),{hub,clients}=state;
+      const context=await this.store.liveContext(session.user.id),now=Date.now(),state=await this.hub(context,session,now,action==='friends/request'?data.username:null),{hub,clients}=state;
       if(state.closed[data.id]&&action!=='disconnect')fail('This game tab has closed. Refresh to reconnect.',409);
       let client=clients.get(data.id);
       if(client&&(client.userId!==session.user.id||client.sessionHash!==session.hash))fail('This game connection belongs to another login.',401);
@@ -69,8 +71,11 @@ export class LiveGame{
       if(write&&!await this.store.compareLive('lobby',context.lobby.version,state.value(),state.race))continue;
       const response={ok:true,...result,id:client.id,serverNow:now,social:action==='disconnect'?null:hub.view(client)};
       if(client.room&&action!=='disconnect'){
-        const room=state.race||(await this.store.getLive('race:'+client.room)).value;
-        if(room&&ownsRider(room,session,client.id))response.race=raceInfo(room,now);
+        const preview=state.racePreviews[client.room]?.info;
+        if(preview)response.race={...preview,serverNow:Date.now()};
+        else{const room=(await this.store.getLive('race:'+client.room)).value;if(room&&ownsRider(room,session,client.id))response.race=raceInfo(room);}
+        // The host can render the confirmed countdown without another race/state round trip.
+        if(state.race)response.state=raceSnapshot(state.race,Date.now());
       }
       return response;
     }

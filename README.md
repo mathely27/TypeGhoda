@@ -25,6 +25,12 @@ Choose NEW PLAYER once to create a username and password, then LOGIN on later vi
 
 Profiles made before database login was added were display names only. Create a real account once; previous local profiles had no saved password to migrate.
 
+## Viewing game accounts in Supabase
+
+Open **Table Editor → public → players** to see registered usernames, creation dates and `password_hash`. **Authentication → Users** stays empty because this game uses its own username/password login, rather than Supabase Auth. Passwords are stored as one-way scrypt hashes; the original password cannot be displayed.
+
+Run `supabase/view-accounts.sql` in SQL Editor to list game accounts and saved, unexpired login sessions. It contains only SELECT queries and needs no database migration. Session rows describe saved logins, not whether a player is currently online. No credentials or session-token hashes are exposed to game clients.
+
 ## Race
 
 Choose FRIENDS or CPU, 2/3/4/8 racers, and a difficulty. A race has a 2-second countdown and exactly 30 seconds of racing. FRIENDS opens invitations to registered friends; CPU starts a race against the computer. Unused slots in a friends race are filled with CPUs.
@@ -81,3 +87,5 @@ For a local test, sign in to two accounts using separate browser profiles/privat
 The horse is Quaternius's CC0 animated model with its Gallop and Idle clips. The jockey meshes, riding motion, 3D course and scenery, music, and effects are project code. Model provenance and license links are in `public/assets/CREDITS.md`; Three.js's MIT license is in `public/vendor/THREE-LICENSE.txt`.
 
 `npm run dev` runs the server in watch mode. `npm test` checks typing physics, stationary and idle states, error locks and recovery, independent competition, difficulty targets, shared friend races, CPU fill, disconnect substitution, the exact 30-second finish, password verification, persisted sessions, unknown-player rejection, authenticated API access, persistent friendships, friend-request responses, presence, party invitations, invite expiry, host transfer, and shared friend races.
+
+Race start controls show STARTING immediately and ignore duplicate clicks until the request completes. Players waiting in an accepted party check for the shared race every 200ms after each response. Race metadata travels with the lobby snapshot, avoiding a second database fetch to discover the race; the start response includes the first countdown snapshot. Countdown timing begins after the lobby has loaded, so a slow initial read does not consume the countdown.
