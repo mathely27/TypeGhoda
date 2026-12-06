@@ -17,7 +17,15 @@ test('independent Vercel-style workers share authenticated friends, parties, typ
     let worker=0;
     async function post(action,data={},cookie='',expected=200){const response=await fetch(bases[worker++%2]+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json',cookie},body:JSON.stringify(data)});const result=await response.json();assert.equal(response.status,expected,result.error);return {result,cookie:response.headers.get('set-cookie')?.split(';')[0]};}
     async function client(username){const {cookie}=await post('auth/register',{username,password:'123'});const id=randomUUID();return {id,cookie,async post(action,data={},expected=200){return (await post(action,{id,...data},cookie,expected)).result;}};}
+    for(const password of ['', '   ', undefined]){
+      const rejected=await post('auth/register',{username:'EmptyPassword',password},'',400);
+      assert.equal(rejected.result.error,'Enter your password.');assert.equal(rejected.cookie,undefined);
+    }
+    assert.equal(mock.accounts.size,0);assert.equal(mock.sessions.size,0);
     const a=await client('AliceFriend'),b=await client('BobFriend');await a.post('connect',{ready:false});await a.post('profile',{ready:true});await b.post('connect',{ready:true});
+    const sessionCount=mock.sessions.size;
+    const rejectedLogin=await post('auth/login',{username:'AliceFriend',password:''},'',400);
+    assert.equal(rejectedLogin.result.error,'Enter your password.');assert.equal(rejectedLogin.cookie,undefined);assert.equal(mock.sessions.size,sessionCount);
     // Every call alternates between processes. The old SSE/client Map implementation fails this test.
     const alice=await a.post('profile',{name:'Impersonation',ready:false});assert.equal(alice.social.user.name,'AliceFriend');
     await a.post('friends/request',{username:'not-a-real-player'},400);assert.equal(mock.accounts.size,2);assert.equal(mock.requests.size,0);

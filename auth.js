@@ -15,7 +15,7 @@ export class AuthService{
   async revoke(req){const token=this.token(req);if(!token)return;const hash=tokenHash(token);await this.store.deleteSession(hash);this.onRevoke(hash);}
   async enter(req,{username,password},create=false){
     if(typeof username!=='string'||!usernameKey(username))throw new AuthError('Enter your username.',400);
-    if(typeof password!=='string')throw new AuthError('Enter your password.',400);
+    if(typeof password!=='string'||!password.trim())throw new AuthError('Enter your password.',400);
     const key=usernameKey(username);let account=await this.store.findAccount(key);
     if(create){if(account)throw new AuthError('Username is already taken. Log in instead.',409);account=await this.store.createAccount({id:randomUUID(),username:username.trim(),username_key:key,password_hash:await hashPassword(password)});}
     else{if(!account)throw new AuthError('Invalid username. Create an account first.');if(!await verifyPassword(password,account.password_hash))throw new AuthError('Wrong password. Try again.');}
