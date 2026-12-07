@@ -1,7 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRace,raceSnapshot,appendInputs,raceDuration,raceInfo} from '../race.js';
+import {courseLayout,WORLD_SCALE} from '../public/race-rules.js';
 const player={id:'a',userId:'user-a',name:'Alice',sessionHash:'private'};
+test('a short race stays open before the visible finish, then ends and freezes on that line',()=>{
+  const room=createRace([player,{...player,id:'b',userId:'user-b'}],'easy',2,1000);
+  room.inputs.a=Array.from({length:300},(_,i)=>({seq:i+1,char:room.text[i%room.text.length],at:room.start+i*100}));
+  const result=raceSnapshot(room,room.start+60000),course=courseLayout(room.finishDistance);
+  assert.equal(result.status,'finished');assert.equal(result.winner,'a');assert.ok(result.elapsed<30);
+  const before=raceSnapshot(room,room.start+result.elapsed*1000-250);
+  assert.equal(before.status,'racing');assert.ok(before.riders.every(r=>r.distance*WORLD_SCALE<course.finish));
+  assert.equal(result.riders.find(r=>r.id===result.winner).distance*WORLD_SCALE,course.finish);
+  assert.ok(result.riders.every(r=>r.distance*WORLD_SCALE<=course.finish));
+  assert.deepEqual(raceSnapshot(room,room.start+120000).riders,result.riders);
+});
 test('delayed typing batches and clock skew preserve letters instead of permanently breaking sync',()=>{
   for(const skew of [-6000,8000]){
     const room=createRace([player,{...player,id:'b',userId:'user-b'}],'easy',2,1000),now=room.start+15000;
@@ -21,7 +33,7 @@ test('a malformed batch never partly mutates already accepted input',()=>{
 test('race replay is deterministic and freezes at the first finish-line crossing',()=>{
   const room=createRace([player],'hard',8,1000),original=JSON.stringify(room);
   assert.deepEqual(raceSnapshot(room,10000),raceSnapshot(JSON.parse(original),10000));assert.equal(JSON.stringify(room),original);
-  const finished=raceSnapshot(room,room.start+180000);assert.ok(finished.elapsed>30);assert.ok(finished.elapsed<180);assert.equal(finished.status,'finished');assert.notEqual(finished.winner,'a');assert.equal(finished.riders.find(r=>r.id==='a').distance,0);assert.ok(finished.riders.filter(r=>r.bot).every(r=>r.correct>30));assert.equal(finished.riders.find(r=>r.id===finished.winner).distance,room.finishDistance);assert.deepEqual(raceSnapshot(room,room.start+360000).riders,finished.riders);assert.equal(raceSnapshot(room,room.start+360000).elapsed,finished.elapsed);
+  const finished=raceSnapshot(room,room.start+180000);assert.ok(finished.elapsed>5);assert.ok(finished.elapsed<60);assert.equal(finished.status,'finished');assert.notEqual(finished.winner,'a');assert.equal(finished.riders.find(r=>r.id==='a').distance,0);assert.ok(finished.riders.filter(r=>r.bot).every(r=>r.correct>30));assert.equal(finished.riders.find(r=>r.id===finished.winner).distance,room.finishDistance);assert.deepEqual(raceSnapshot(room,room.start+360000).riders,finished.riders);assert.equal(raceSnapshot(room,room.start+360000).elapsed,finished.elapsed);
 });
 test('typing batches are idempotent, independent, brake on errors and stop on idle',()=>{
   const room=createRace([player,{...player,id:'b',userId:'user-b'}],'easy',3,1000);

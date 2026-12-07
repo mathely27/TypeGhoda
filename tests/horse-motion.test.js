@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HorseMotion,PlayerMotion,WORLD_SCALE,COURSE_LENGTH} from '../public/horse-motion.js';
-import {FINISH_DISTANCE} from '../public/race-rules.js';
+import {FINISH_DISTANCE,courseLayout} from '../public/race-rules.js';
 
 test('uneven network snapshots produce continuous forward travel instead of packet-sized jumps',()=>{
   const motion=new HorseMotion(),arrivals=[0,110,260,370,550,680,810,960,1100,1240,1400];let next=0,previous=0,largestStep=0,stalls=0;
@@ -28,7 +28,8 @@ test('animation reaches the final approved distance and settles at every display
   }
 });
 test('the race finish distance matches the visible finish line',()=>{
-  assert.ok(COURSE_LENGTH>1400);assert.equal(FINISH_DISTANCE*WORLD_SCALE,COURSE_LENGTH-100);
+  assert.ok(COURSE_LENGTH<=600);assert.equal(FINISH_DISTANCE*WORLD_SCALE,courseLayout().finish);assert.ok(courseLayout().length>courseLayout().finish);
+  assert.equal(courseLayout(8400).finish,2100);assert.equal(courseLayout(8400).length,2200);
 });
 test('the local horse stops within 350ms even while delayed movement snapshots keep arriving',()=>{
   for(const hz of [30,60,120]){
