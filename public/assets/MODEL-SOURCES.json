@@ -1,0 +1,23 @@
+{
+  "retrieved": "2026-12-07",
+  "assets": [
+    {
+      "file": "horse.glb",
+      "bytes": 3226616,
+      "sha256": "a26baa587cd5a74b929c12df064bf143d658e8a2665bbc3642b84360339a98df",
+      "credit": "Horse mesh/textures by Lyndon Daniels, CC0 1.0; rig and Idle/Walk/Gallop by Scott Petrovic / Mesh2Motion, CC0 1.0. Adapted skin weights, units and materials for Type Goda."
+    },
+    {
+      "file": "rider.glb",
+      "bytes": 2286052,
+      "sha256": "75f14e712a08a5fca55a6b867af1906f5a2ea25ee40dcf65e932430b0b1e8f47",
+      "credit": "Microsoft Rocketbox Male Adult 01. Copyright (c) 2020 Microsoft. MIT License, see MICROSOFT-LICENSE.txt. Riding pose and texture conversion for Type Goda."
+    },
+    {
+      "file": "saddle.glb",
+      "bytes": 138904,
+      "sha256": "bdbce0965253df7b137f7228a1a2908d02367ee28923752b5eedef5550e70fca",
+      "credit": "Saddle Simple by Scott Petrovic / Mesh2Motion, CC0 1.0."
+    }
+  ]
+}

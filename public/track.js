@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {clone as cloneSkeleton} from './vendor/utils/SkeletonUtils.js';
+import {createMountedRacer,loadRacerAssets} from './racer-model.js';
 import {bakeStatic} from './scenery-batch.js';
 import {OrbitControls} from './vendor/controls/OrbitControls.js';
 import {PlayerMotion} from './horse-motion.js';
@@ -9,7 +9,7 @@ import {createRaceDay} from './race-day.js';
 import {applySceneTheme} from './scene-theme.js';
 const canvas=document.querySelector('#track');
 const colors=[0x9bea50,0x4de1ff,0xff6b73,0xffd354,0xc599ff,0xff9c58,0x6e93ff,0xf58cd3];
-let state=null,myId='',previewSize=4,riders=[],template,clips=[],lastTime=0,phase=0,lastRoom='';
+let state=null,myId='',previewSize=4,riders=[],template,racerAssets,lastTime=0,phase=0,lastRoom='';
 let renderer,scene,camera,trackGroup,dust,finish,environment,orbit,sun,skyLight,raceDay;
 let courseLength=COURSE_LENGTH,finishZ=courseLayout().finish;
 let fieldView=false,manualCamera=false,followPoint=new THREE.Vector3(0,1.65,.7);
@@ -17,42 +17,21 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const materials=new Map();
 function mat(c){if(!materials.has(c))materials.set(c,new THREE.MeshStandardMaterial({color:c,roughness:.88,flatShading:true}));return materials.get(c);}
 function box(w,h,d,c,x=0,y=0,z=0,parent=scene){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
-function link(a,b,r,c,parent){const delta=new THREE.Vector3().subVectors(b,a);const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.9,delta.length(),6),mat(c));mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());mesh.castShadow=true;parent.add(mesh);return mesh;}
-function jockey(color){
-  const root=new THREE.Group();const skin=0xf0c295,boots=0x273547;
-  const torso=box(.48,.62,.34,color,0,.38,.13,root);torso.rotation.x=.33;
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.205,8,6),mat(skin));head.position.set(0,.86,.32);root.add(head);
-  const helmet=new THREE.Mesh(new THREE.SphereGeometry(.235,8,6,0,Math.PI*2,0,Math.PI*.58),mat(color));helmet.position.set(0,.95,.31);root.add(helmet);box(.44,.05,.2,color,0,.96,.51,root);
-  for(const s of [-1,1]){
-    link(new THREE.Vector3(s*.2,.57,.2),new THREE.Vector3(s*.29,.37,.51),.065,color,root);
-    link(new THREE.Vector3(s*.29,.37,.51),new THREE.Vector3(s*.24,.25,.76),.055,skin,root);
-    link(new THREE.Vector3(s*.17,.03,0),new THREE.Vector3(s*.47,-.32,.31),.095,0xe7e2d1,root);
-    link(new THREE.Vector3(s*.47,-.32,.31),new THREE.Vector3(s*.44,-.73,.13),.075,boots,root);
-    box(.15,.12,.29,boots,s*.44,-.75,.22,root);
-  }
-  return root;
-}
 function buildHorse(n,count){
-  const root=new THREE.Group(),horse=cloneSkeleton(template);horse.scale.setScalar(.62);horse.position.y=.012;
-  const tint=[1,.83,1.12,.66,.92,1.05,.76,1.16][n];
-  horse.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;o.userData.sharedHorse=true;o.material=o.material.clone();if(['Main','Main_Dark','Main_Light'].includes(o.material.name))o.material.color.multiplyScalar(tint);}});
-  root.add(horse);
-  const saddle=box(.93,.13,.87,colors[n],0,1.96,-.38,root);box(.58,.13,.65,0x392d26,0,2.065,-.38,root);
-  const rider=jockey(colors[n]);rider.position.set(0,2.13,-.38);root.add(rider);
-  for(const s of [-1,1])link(new THREE.Vector3(s*.23,2.36,.37),new THREE.Vector3(s*.22,2.45,1.42),.012,0x392b21,root);
-  const labelCanvas=document.createElement('canvas');labelCanvas.width=192;labelCanvas.height=48;const labelTexture=new THREE.CanvasTexture(labelCanvas);const label=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTexture,transparent:true,depthTest:false}));label.position.set(0,3.7,-.2);label.scale.set(1.7,.43,1);root.add(label);
+  const visual=createMountedRacer(racerAssets,n),{root}=visual;
+  const labelCanvas=document.createElement('canvas');labelCanvas.width=192;labelCanvas.height=48;const labelTexture=new THREE.CanvasTexture(labelCanvas);const label=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTexture,transparent:true,depthTest:false}));label.position.set(0,3.05,-.2);label.scale.set(1.7,.43,1);root.add(label);
   const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.64,32),new THREE.MeshBasicMaterial({color:colors[n],transparent:true,opacity:.75,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.025;root.add(ring);
-  const mixer=new THREE.AnimationMixer(horse),gallop=mixer.clipAction(clips.find(a=>a.name==='Gallop')),walk=mixer.clipAction(clips.find(a=>a.name==='Walk')),idle=mixer.clipAction(clips.find(a=>a.name==='Idle'));
-  idle.play();for(const action of [walk,gallop]){action.play();action.setEffectiveWeight(0);action.setEffectiveTimeScale(0);}mixer.setTime(n*.081);
-  const fadeMeshes=[];root.traverse(o=>{if(o.isMesh&&o!==ring){if(!o.userData.sharedHorse){o.material=o.material.clone();o.userData.privateMaterial=true;}fadeMeshes.push(o);}});
+  const fadeMeshes=[];root.traverse(o=>{if(o.isMesh&&o!==ring){
+    o.userData.fadeMaterials=(Array.isArray(o.material)?o.material:[o.material]).map(material=>({material,opacity:material.opacity,transparent:material.transparent,depthWrite:material.depthWrite}));fadeMeshes.push(o);
+  }});
   root.position.set((n-(count-1)/2)*2.9,0,0);scene.add(root);
-  return {root,horse,rider,mixer,gallop,walk,idle,saddle,ring,label,labelCanvas,labelText:'',z:0,motion:0,gait:0,stride:n*.17,travel:new PlayerMotion(),pace:0,fadeMeshes,opacity:1};
+  return {...visual,ring,label,labelCanvas,labelText:'',z:0,motion:0,gait:0,stride:n*.17,travel:new PlayerMotion(),pace:0,fadeMeshes,opacity:1};
 }
 function rebuild(count){
   const course=courseLayout(state?.finishDistance),changed=course.length!==courseLength;
   courseLength=course.length;finishZ=course.finish;
   if(changed){buildEnvironment();camera.far=courseLength*2;camera.updateProjectionMatrix();orbit.maxDistance=courseLength*1.2;}
-  for(const r of riders){scene.remove(r.root);r.mixer.stopAllAction();r.root.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isMesh){if(!o.userData.sharedHorse)o.geometry?.dispose();if(o.userData.sharedHorse||o.userData.privateMaterial)o.material?.dispose();}});}
+  for(const r of riders){scene.remove(r.root);r.mixer.stopAllAction();r.root.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isMesh){o.skeleton?.dispose();if(!o.userData.sharedHorse)o.geometry?.dispose();if(o.userData.sharedHorse||o.userData.privateMaterial)for(const material of (Array.isArray(o.material)?o.material:[o.material]))material.dispose();}else if(o.isLine){o.geometry.dispose();o.material.dispose();}});}
   riders=Array.from({length:count},(_,i)=>buildHorse(i,count));
   buildTrack(count);resetCamera();
 }
@@ -101,7 +80,7 @@ function resize(){if(!renderer)return;const {width,height}=canvas.parentElement.
 export function setTrackState(next,id){state=next;myId=id;const signature=next?next.room+':'+next.finishDistance+':'+next.riders.map(r=>r.id).join(','):'';if(template&&((next&&signature!==lastRoom)||(!next&&lastRoom))){lastRoom=signature;rebuild(next?.riders.length||previewSize);}if(next){const now=performance.now();riders.forEach((r,n)=>{if(next.riders[n])r.travel.push(next.riders[n],next.serverNow,now);});}}
 export function setPreviewSize(count){previewSize=count;if(template&&!state)rebuild(count);}
 export function noteTrackInput(correct){focusedRider()?.travel.input(performance.now(),correct);}
-export const trackReady=(async()=>{try{init();const gltf=await new GLTFLoader().loadAsync('/assets/horse.glb');template=gltf.scene;clips=gltf.animations;rebuild(state?.riders.length||previewSize);requestAnimationFrame(render);return true;}catch(error){console.error('3D scene failed',error);canvas.setAttribute('aria-label','3D renderer unavailable. WebGL is required.');throw error;}})();
+export const trackReady=(async()=>{try{init();racerAssets=await loadRacerAssets(new GLTFLoader());template=racerAssets[0].scene;rebuild(state?.riders.length||previewSize);requestAnimationFrame(render);return true;}catch(error){console.error('3D scene failed',error);canvas.setAttribute('aria-label','3D renderer unavailable. WebGL is required.');throw error;}})();
 function resetCamera(){
   if(!camera||!orbit)return;manualCamera=false;const n=riders.length||4,me=focusedRider(),zs=riders.map(r=>r.z),min=zs.length?Math.min(...zs):0,max=zs.length?Math.max(...zs):0;
   if(fieldView){
@@ -111,7 +90,7 @@ function resetCamera(){
     // A close, low side view follows this player's lane, even in an eight-rider race.
     const x=me?.root.position.x||0,z=me?.z||0,side=x>0?1:-1,narrow=Math.max(1,.75/camera.aspect);
     followPoint.set(x,1.65,z+.7);orbit.target.copy(followPoint);
-    camera.position.copy(followPoint).add(new THREE.Vector3(side*9,2.8,-4.2).multiplyScalar(narrow));
+    camera.position.copy(followPoint).add(new THREE.Vector3(side*7.2,2.5,-3.6).multiplyScalar(narrow));
   }
   orbit.update();
 }
@@ -122,7 +101,7 @@ function keepPlayerVisible(me,dt){
     const offset=r.root.position.clone().add(new THREE.Vector3(0,1.7,.4)).sub(camera.position),along=offset.dot(ray);
     const obscures=!fieldView&&r!==me&&along>0&&along<distance-1&&offset.addScaledVector(ray,-along).length()<2.1;
     r.opacity+=((obscures ? .18 : 1)-r.opacity)*(1-Math.exp(-dt*12));if(r.opacity>.995)r.opacity=1;
-    for(const mesh of r.fadeMeshes){const m=mesh.material,faded=r.opacity<1;m.opacity=r.opacity;if(m.transparent!==faded){m.transparent=faded;m.depthWrite=!faded;m.needsUpdate=true;}}
+    for(const mesh of r.fadeMeshes)for(const base of mesh.userData.fadeMaterials){const m=base.material,faded=r.opacity<1,transparent=base.transparent||faded;m.opacity=base.opacity*r.opacity;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true;}m.depthWrite=base.depthWrite&&!faded;}
   }
 }
 function updateLabel(r,data,n){
@@ -139,7 +118,7 @@ function render(ms){
     r.walk.setEffectiveWeight(r.motion*(1-r.gait));r.gallop.setEffectiveWeight(r.motion*r.gait);r.idle.setEffectiveWeight(1-r.motion);
     r.stride+=dt*Math.min(3.6,.9+r.pace*.075)*r.motion;
     r.walk.time=(r.stride%1)*r.walk.getClip().duration;r.gallop.time=(r.stride%1)*r.gallop.getClip().duration;r.mixer.update(dt);
-    const stridePhase=r.stride*Math.PI*2,bob=(.025+r.gait*.045)*(reduce?.25:1);r.rider.position.y=2.13+Math.sin(stridePhase*2)*bob*r.motion;r.rider.rotation.x=(.06+Math.sin(stridePhase)*.035)*r.motion;
+    r.updateRider(r.stride,r.motion,r.gait,reduce);
     const own=r===focusedRider();r.ring.material.opacity=own ? .95 : .4;r.ring.visible=own||fieldView;r.label.visible=own||fieldView;updateLabel(r,data,n);
   });
   const me=focusedRider(),myZ=me?.z||0,zs=riders.map(r=>r.z),min=Math.min(...zs),max=Math.max(...zs);

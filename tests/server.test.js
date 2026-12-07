@@ -13,7 +13,7 @@ test('independent Vercel-style workers share authenticated friends, parties, typ
     }
     assert.equal((await fetch(bases[0]+'/api/auth/session')).status,401);
     assert.equal((await fetch(bases[0]+'/.env')).status,404);
-    for(const asset of ['/','/login.html','/network.js','/assets/horse.glb','/vendor/three.module.js'])assert.equal((await fetch(bases[0]+asset)).status,200);
+    for(const asset of ['/','/login.html','/network.js','/assets/horse.glb','/assets/rider.glb','/assets/saddle.glb','/racer-model.js','/vendor/three.module.js'])assert.equal((await fetch(bases[0]+asset)).status,200);
     let worker=0;
     async function post(action,data={},cookie='',expected=200){const response=await fetch(bases[worker++%2]+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json',cookie},body:JSON.stringify(data)});const result=await response.json();assert.equal(response.status,expected,result.error);return {result,cookie:response.headers.get('set-cookie')?.split(';')[0]};}
     async function client(username){const {cookie}=await post('auth/register',{username,password:'123'});const id=randomUUID();return {id,cookie,async post(action,data={},expected=200){return (await post(action,{id,...data},cookie,expected)).result;}};}
